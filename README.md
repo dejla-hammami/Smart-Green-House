@@ -41,15 +41,10 @@ Routes exposées via `#[ApiResource]` sur les entités → préfixe **`/api/`**.
 - [Composer](https://getcomposer.org/)
 - [Docker](https://www.docker.com/) + Docker Compose
 
-### 2. Cloner et installer
+### 2. Cloner et configurer l'environnement
 ```bash
 git clone https://github.com/dejla-hammami/Smart-Green-House.git
 cd Smart-Green-House
-composer install
-```
-
-### 3. Configurer l'environnement
-```bash
 cp .env.example .env
 ```
 Puis éditer `.env` :
@@ -62,6 +57,16 @@ Puis éditer `.env` :
 
 > ⚠️ **`.env` n'est pas suivi par git** (il contient de vrais identifiants).
 > Ne mets **jamais** de secret dans `.env.example`.
+
+### 3. Installer les dépendances
+```bash
+composer install
+```
+
+> ⚠️ **Dans cet ordre** : `composer install` exécute le script `cache:clear`
+> qui charge `.env`. Sans ce fichier, la commande échoue avec
+> `Unable to read the ".env" environment file` — c'est ce que vérifie le
+> check `tests` de la CI.
 
 ### 4. Démarrer PostgreSQL
 ```bash
