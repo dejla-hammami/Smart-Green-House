@@ -84,8 +84,8 @@
         }
     },
     "require-dev": {
-        "phpunit/phpunit": "^13.4",
+        "phpunit/phpunit": "^12.5.45",
         "symfony/maker-bundle": "^1.68",
-        "symfony/phpunit-bridge": "^8.2"
+        "symfony/phpunit-bridge": "^7.4.24"
     }
 }
