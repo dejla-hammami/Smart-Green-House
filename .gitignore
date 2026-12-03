@@ -1,0 +1,31 @@
+
+###> symfony/framework-bundle ###
+/.env.local
+/.env.local.php
+/.env.*.local
+/config/secrets/prod/prod.decrypt.private.php
+/public/bundles/
+/var/
+/vendor/
+
+###< symfony/framework-bundle ###
+
+###> lexik/jwt-authentication-bundle ###
+/config/jwt/*.pem
+###< lexik/jwt-authentication-bundle ###
+  
+# Docker image
+greenhouse_api.tar
+
+# Environment files
+#.env
+.env.*
+!.env.example
+
+# IDE
+.idea/
+
+# Dependencies and cache
+/vendor/
+/var/cache/
+/var/log/
