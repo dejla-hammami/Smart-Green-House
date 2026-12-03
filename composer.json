@@ -1,4 +1,6 @@
 {
+    "name": "dejla-hammami/smart-green-house",
+    "description": "API IoT Smart Greenhouse (Symfony 7.4 + API Platform + PostgreSQL) : serres, capteurs, mesures et commandes.",
     "type": "project",
     "license": "proprietary",
     "minimum-stability": "stable",
@@ -82,6 +84,8 @@
         }
     },
     "require-dev": {
-        "symfony/maker-bundle": "^1.68"
+        "phpunit/phpunit": "^13.4",
+        "symfony/maker-bundle": "^1.68",
+        "symfony/phpunit-bridge": "^8.2"
     }
 }

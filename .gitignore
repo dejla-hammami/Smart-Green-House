@@ -29,3 +29,7 @@ greenhouse_api.tar
 /vendor/
 /var/cache/
 /var/log/
+###> phpunit/phpunit ###
+/phpunit.xml
+/.phpunit.cache/
+###< phpunit/phpunit ###
