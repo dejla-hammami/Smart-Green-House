@@ -15,6 +15,10 @@
         <ini name="error_reporting" value="-1" />
         <server name="APP_ENV" value="test" force="true" />
         <server name="SHELL_VERBOSITY" value="-1" />
+        <!-- .env.test est ignore par .gitignore (/.env.*) : KERNEL_CLASS
+             est donc declare ici pour que les tests tournent aussi sur un
+             clone vierge et en CI. -->
+        <env name="KERNEL_CLASS" value="App\Kernel" force="true" />
     </php>
 
     <testsuites>
