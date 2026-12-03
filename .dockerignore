@@ -1,6 +1,30 @@
--git
--gitignore
-vendor
-.env.local
-var/cache
-var/log
+# ---- Ne JAMAIS copier ces éléments dans l'image ----
+# Dépendances et caches (installées/reconstruites dans l'image)
+/vendor
+/var
+
+# Secrets et environnement (fournis par les variables d'env du déploiement)
+/.env
+/.env.*
+!/.env.example
+
+# Clés privées JWT : ni la clé privée, ni la paire dans l'image
+/config/jwt/*.pem
+
+# Historique git (inutile en production, alourdit le build)
+/.git
+
+# Tests et CI (pas besoin en production)
+/tests
+/.github
+/phpunit.dist.xml
+/.phpunit.cache
+
+# Fichiers hors-source et artefacts
+*.docx
+*.zip
+greenhouse_api.tar
+Dockerfile
+docker-compose*.yaml
+compose.yaml
+compose.override.yaml

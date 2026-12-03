@@ -1,0 +1,10 @@
+# Forcer LF : ces fichiers sont exécutés par des interpréteurs
+# (sh dans Docker, YAML dans GitHub Actions) qui cassent avec CRLF.
+*.sh    text eol=lf
+*.yml   text eol=lf
+*.yaml  text eol=lf
+Dockerfile text eol=lf
+
+# Binaire : jamais de conversion
+*.pem   -text
+*.zip   -text
