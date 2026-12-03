@@ -4,6 +4,8 @@ namespace App\Entity;
 
 
 use App\Repository\UserRepository;
+use Doctrine\Common\Collections\ArrayCollection;
+use Doctrine\Common\Collections\Collection;
 use Doctrine\ORM\Mapping as ORM;
 
 use ApiPlatform\Metadata\ApiResource;
@@ -32,6 +34,24 @@ class User implements UserInterface, PasswordAuthenticatedUserInterface{
 
     #[ORM\Column(length: 255)]
     private ?string $password = null;
+
+    /**
+     * @var Collection<int, Device>
+     */
+    #[ORM\OneToMany(targetEntity: Device::class, mappedBy: 'owner')]
+    private Collection $devices;
+
+    /**
+     * @var Collection<int, Commands>
+     */
+    #[ORM\OneToMany(targetEntity: Commands::class, mappedBy: 'createdBy')]
+    private Collection $commands;
+
+    public function __construct()
+    {
+        $this->devices = new ArrayCollection();
+        $this->commands = new ArrayCollection();
+    }
 
     public function getId(): ?int
     {
@@ -97,5 +117,65 @@ public function getRoles(): array
 
 public function eraseCredentials(): void
 {
+}
+
+/**
+ * @return Collection<int, Device>
+ */
+public function getDevices(): Collection
+{
+    return $this->devices;
+}
+
+public function addDevice(Device $device): static
+{
+    if (!$this->devices->contains($device)) {
+        $this->devices->add($device);
+        $device->setOwner($this);
+    }
+
+    return $this;
+}
+
+public function removeDevice(Device $device): static
+{
+    if ($this->devices->removeElement($device)) {
+        // set the owning side to null (unless already changed)
+        if ($device->getOwner() === $this) {
+            $device->setOwner(null);
+        }
+    }
+
+    return $this;
+}
+
+/**
+ * @return Collection<int, Commands>
+ */
+public function getCommands(): Collection
+{
+    return $this->commands;
+}
+
+public function addCommand(Commands $command): static
+{
+    if (!$this->commands->contains($command)) {
+        $this->commands->add($command);
+        $command->setCreatedBy($this);
+    }
+
+    return $this;
+}
+
+public function removeCommand(Commands $command): static
+{
+    if ($this->commands->removeElement($command)) {
+        // set the owning side to null (unless already changed)
+        if ($command->getCreatedBy() === $this) {
+            $command->setCreatedBy(null);
+        }
+    }
+
+    return $this;
 }
 }

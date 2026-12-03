@@ -18,7 +18,7 @@
 greenhouse_api.tar
 
 # Environment files
-.env
+#.env
 .env.*
 !.env.example
 
