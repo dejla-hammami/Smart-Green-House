@@ -18,9 +18,17 @@
 greenhouse_api.tar
 
 # Environment files
-#.env
+# .env contient de vrais identifiants (mot de passe BDD, phrase secrete JWT)
+# et le depot est PUBLIC : il ne doit JAMAIS etre suivi par git.
+# Le # qui precedait ".env" decommentait la regle — corrige.
+/.env
 .env.*
 !.env.example
+
+# Fichiers auto-generes ou hors-source
+/config/reference.php
+*.docx
+*.zip
 
 # IDE
 .idea/
