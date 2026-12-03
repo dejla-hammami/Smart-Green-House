@@ -65,6 +65,13 @@ jobs:
           extensions: ctype, iconv, pdo_pgsql
           coverage: none
 
+      # .env n'est pas suivi par git (il contient de vrais identifiants) :
+      # sans lui, le script auto "cache:clear" de composer install plante avec
+      # PathException "Unable to read the .env environment file".
+      # .env.example fournit des valeurs de depart sans secret.
+      - name: Creation du .env a partir de .env.example
+        run: cp .env.example .env
+
       - name: Installation des dépendances
         run: composer install --no-interaction --no-progress --prefer-dist
 
