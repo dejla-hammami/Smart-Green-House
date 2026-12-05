@@ -1,17 +1,26 @@
 <?php
+
 namespace App\Event\Listener;
-use Lexik\Bundle\JWTAuthenticationBundle\Event\AuthenticationSuccessEvent; 
+
+use App\Entity\User;
+use Lexik\Bundle\JWTAuthenticationBundle\Event\AuthenticationSuccessEvent;
+
 class JwtUserListener
 {
-    public function onAuthenticationSuccess(AuthenticationSuccessEvent $event)
+    public function onAuthenticationSuccess(AuthenticationSuccessEvent $event): void
     {
-        $data = $event->getData();
         $user = $event->getUser();
-        $payload = $data;
+        if (!$user instanceof User) {
+            return;
+        }
+
+        $payload = $event->getData();
         $payload['id'] = $user->getId();
-        $payload['firstname'] = $user->getFirstname();
-        $payload['lastname'] = $user->getLastname();
+        $payload['firstname'] = $user->getFirstName();
+        $payload['lastname'] = $user->getLastName();
         $payload['email'] = $user->getEmail();
+        $payload['roles'] = $user->getRoles();
+
         $event->setData($payload);
     }
 }

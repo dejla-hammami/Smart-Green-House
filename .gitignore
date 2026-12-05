@@ -1,4 +1,3 @@
-
 ###> symfony/framework-bundle ###
 /.env.local
 /.env.local.php
@@ -7,23 +6,27 @@
 /public/bundles/
 /var/
 /vendor/
-
 ###< symfony/framework-bundle ###
 
 ###> lexik/jwt-authentication-bundle ###
 /config/jwt/*.pem
 ###< lexik/jwt-authentication-bundle ###
-  
+
 # Docker image
 greenhouse_api.tar
 
 # Environment files
+<<<<<<< HEAD
 # .env contient de vrais identifiants (mot de passe BDD, phrase secrete JWT)
 # et le depot est PUBLIC : il ne doit JAMAIS etre suivi par git.
 # Le # qui precedait ".env" decommentait la regle — corrige.
 /.env
+=======
+.env
+>>>>>>> b19cccc (Initial commit)
 .env.*
 !.env.example
+!.env.test
 
 # Fichiers auto-generes ou hors-source
 /config/reference.php
@@ -33,10 +36,13 @@ greenhouse_api.tar
 # IDE
 .idea/
 
+<<<<<<< HEAD
 # Dependencies and cache
 /vendor/
 /var/cache/
 /var/log/
+=======
+>>>>>>> b19cccc (Initial commit)
 ###> phpunit/phpunit ###
 /phpunit.xml
 /.phpunit.cache/

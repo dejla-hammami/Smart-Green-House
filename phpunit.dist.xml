@@ -15,10 +15,13 @@
         <ini name="error_reporting" value="-1" />
         <server name="APP_ENV" value="test" force="true" />
         <server name="SHELL_VERBOSITY" value="-1" />
+<<<<<<< HEAD
         <!-- .env.test est ignore par .gitignore (/.env.*) : KERNEL_CLASS
              est donc declare ici pour que les tests tournent aussi sur un
              clone vierge et en CI. -->
         <env name="KERNEL_CLASS" value="App\Kernel" force="true" />
+=======
+>>>>>>> b19cccc (Initial commit)
     </php>
 
     <testsuites>
@@ -44,9 +47,12 @@
     </source>
 
     <extensions>
+<<<<<<< HEAD
         <bootstrap class="Symfony\Bridge\PhpUnit\SymfonyExtension">
             <parameter name="clock-mock-namespaces" value="App" />
             <parameter name="dns-mock-namespaces" value="App" />
         </bootstrap>
+=======
+>>>>>>> b19cccc (Initial commit)
     </extensions>
 </phpunit>

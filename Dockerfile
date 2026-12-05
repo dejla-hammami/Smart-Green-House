@@ -1,3 +1,4 @@
+<<<<<<< HEAD
 # ============================================================
 #  Image de production — Smart Greenhouse API
 #  Optimisations :
@@ -16,10 +17,23 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
         unzip \
         libpq-dev \
     && docker-php-ext-install pdo pdo_pgsql \
+=======
+FROM php:8.3-cli
+
+WORKDIR /app
+
+RUN apt-get update && apt-get install -y \
+    git \
+    unzip \
+    libicu-dev \
+    libpq-dev \
+    && docker-php-ext-install pdo pdo_pgsql intl \
+>>>>>>> b19cccc (Initial commit)
     && rm -rf /var/lib/apt/lists/*
 
 COPY --from=composer:2 /usr/bin/composer /usr/bin/composer
 
+<<<<<<< HEAD
 WORKDIR /app
 
 # 2) Dépendances AVANT le code applicatif (clé du cache de layers)
@@ -48,6 +62,13 @@ RUN printf '%s\n' \
 
 # 5) Répertoires d'exécution (écriture par le conteneur)
 RUN chown -R www-data:www-data var 2>/dev/null || true
+=======
+COPY composer.json composer.lock symfony.lock ./
+RUN composer install --no-interaction --no-scripts --prefer-dist
+
+COPY . .
+RUN php bin/console cache:clear --no-warmup || true
+>>>>>>> b19cccc (Initial commit)
 
 EXPOSE 8000
 

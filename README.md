@@ -1,3 +1,4 @@
+<<<<<<< HEAD
 # 🌱 Smart Greenhouse — API
 
 Backend **IoT** pour la gestion de serres connectées : appareils, capteurs,
@@ -193,3 +194,107 @@ docker run --rm -p 8000:8000 smart-greenhouse-api
 ---
 
 Fait avec Symfony + API Platform 🌿
+=======
+# Smart Greenhouse API
+
+REST / JSON-LD API built with **Symfony 7.4**, **API Platform 5**, **Doctrine ORM 3**, **PostgreSQL**, and **LexikJWTAuthenticationBundle** to manage connected greenhouse devices, sensors, measurements, and actuator commands.
+
+## Prerequisites
+
+- **PHP >= 8.2** (tested with PHP 8.3.28; on Windows/WampServer, use `C:\wamp64\bin\php\php8.3.28\php.exe` if `php` in `PATH` points to PHP 8.0)
+- Extensions: `ctype`, `iconv`, `intl`, `pdo_pgsql`, `openssl`
+- **PostgreSQL 16+**
+- **Composer 2**
+- Optional: **Docker & Docker Compose**
+
+## Installation & Configuration
+
+1. **Install dependencies** (using PHP >= 8.2):
+   ```powershell
+   $env:Path = "C:\wamp64\bin\php\php8.3.28;" + $env:Path
+   composer install
+   ```
+
+2. **Configure environment variables**:
+   Copy `.env.example` to `.env.local` (or update `.env` locally) and set your database credentials, `APP_SECRET`, and `JWT_PASSPHRASE`:
+   ```env
+   APP_ENV=dev
+   APP_SECRET=your_random_32_byte_secret
+   DATABASE_URL="postgresql://postgres:your_password@127.0.0.1:5432/greenhouse?serverVersion=16&charset=utf8"
+   JWT_SECRET_KEY=%kernel.project_dir%/config/jwt/private.pem
+   JWT_PUBLIC_KEY=%kernel.project_dir%/config/jwt/public.pem
+   JWT_PASSPHRASE=your_jwt_passphrase
+   CORS_ALLOW_ORIGIN='^https?://(localhost|127\.0\.0\.1)(:[0-9]+)?$'
+   ```
+
+3. **Generate JWT keys** (if not already present in `config/jwt/`):
+   ```powershell
+   C:\wamp64\bin\php\php8.3.28\php.exe bin/console lexik:jwt:generate-keypair
+   ```
+
+4. **Create database and run migrations**:
+   ```powershell
+   C:\wamp64\bin\php\php8.3.28\php.exe bin/console doctrine:database:create --if-not-exists
+   C:\wamp64\bin\php\php8.3.28\php.exe bin/console doctrine:migrations:migrate --no-interaction
+   ```
+
+## Running the Project
+
+### Local PHP Server
+```powershell
+cd C:\Users\kh info\smartgreenhouseapi
+C:\wamp64\bin\php\php8.3.28\php.exe -S 127.0.0.1:8000 -t public
+```
+- API Entrypoint: `http://127.0.0.1:8000/api`
+- Swagger UI / OpenAPI docs: `http://127.0.0.1:8000/api/docs`
+
+### Docker Compose
+```bash
+docker compose up -d --build
+```
+Then run migrations inside the `app` container if needed:
+```bash
+docker compose exec app php bin/console doctrine:migrations:migrate --no-interaction
+```
+
+## Main API Endpoints
+
+### Authentication & Users
+- `POST /api/register` — Register a new user (`firstName`, `lastName`, `email`, `password` >= 8 chars)
+- `POST /auth/login` — Authenticate with `email` & `password` to receive a JWT token
+- `GET /api/me` — Get the currently authenticated user profile (JWT required)
+- `GET /api/users/{id}` — Read own user profile (`ROLE_ADMIN` for collection or any user)
+
+### Greenhouse Resources (JWT required, isolated per owner)
+- `GET|POST /api/devices`, `GET|PATCH|DELETE /api/devices/{id}`
+  - Creating a device auto-assigns `owner`, `createdAt`, and returns `plainApiToken` once (stored as a SHA-256 hash in `apiTokenHash`).
+- `POST /api/devices/{id}/regenerate-token` — Generate a new IoT device token
+- `GET|POST /api/sensors`, `GET|PATCH|DELETE /api/sensors/{id}`
+- `GET|POST /api/measurements`, `GET|PATCH|DELETE /api/measurements/{id}`
+- `GET|POST /api/commands`, `GET|PATCH|DELETE /api/commands/{id}`
+
+### IoT Device Endpoints (Device token via `X-Device-Token` or `Authorization: Bearer <token>`)
+- `POST /api/iot/measurements` — Submit a measurement (`sensorId` or `sensorType`, `value`, optional `measuredAt`)
+- `GET /api/iot/commands` — Poll `pending` commands for the device
+- `PATCH /api/iot/commands/{id}` — Acknowledge command status (`sent`, `executed`, `failed`)
+
+## Running Tests & Verification
+
+1. **Create and migrate the test database** (`greenhouse_test`):
+   ```powershell
+   C:\wamp64\bin\php\php8.3.28\php.exe bin/console doctrine:database:create --env=test --if-not-exists
+   C:\wamp64\bin\php\php8.3.28\php.exe bin/console doctrine:migrations:migrate --env=test --no-interaction
+   ```
+
+2. **Run the PHPUnit test suite**:
+   ```powershell
+   C:\wamp64\bin\php\php8.3.28\php.exe bin/phpunit --testdox
+   ```
+
+3. **Run Symfony & Doctrine checks**:
+   ```powershell
+   C:\wamp64\bin\php\php8.3.28\php.exe bin/console lint:container
+   C:\wamp64\bin\php\php8.3.28\php.exe bin/console lint:yaml config
+   C:\wamp64\bin\php\php8.3.28\php.exe bin/console doctrine:schema:validate
+   ```
+>>>>>>> b19cccc (Initial commit)

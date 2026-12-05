@@ -2,59 +2,98 @@
 
 namespace App\Entity;
 
+use ApiPlatform\Metadata\ApiProperty;
+use ApiPlatform\Metadata\ApiResource;
+use ApiPlatform\Metadata\Delete;
+use ApiPlatform\Metadata\Get;
+use ApiPlatform\Metadata\GetCollection;
+use ApiPlatform\Metadata\Patch;
+use ApiPlatform\Metadata\Post;
 use App\Repository\DeviceRepository;
+use App\State\DeviceCreateProcessor;
 use Doctrine\Common\Collections\ArrayCollection;
 use Doctrine\Common\Collections\Collection;
 use Doctrine\ORM\Mapping as ORM;
-use ApiPlatform\Metadata\ApiResource;
+use Symfony\Component\Serializer\Attribute\Groups;
+use Symfony\Component\Validator\Constraints as Assert;
 
-#[ApiResource]
+#[ApiResource(
+    operations: [
+        new Get(security: "is_granted('ROLE_ADMIN') or object.getOwner() == user"),
+        new GetCollection(),
+        new Post(
+            normalizationContext: ['groups' => ['device:read', 'device:create:read']],
+            processor: DeviceCreateProcessor::class
+        ),
+        new Patch(security: "is_granted('ROLE_ADMIN') or object.getOwner() == user"),
+        new Delete(security: "is_granted('ROLE_ADMIN') or object.getOwner() == user"),
+    ],
+    normalizationContext: ['groups' => ['device:read']],
+    denormalizationContext: ['groups' => ['device:write']],
+)]
 #[ORM\Entity(repositoryClass: DeviceRepository::class)]
 class Device
 {
     #[ORM\Id]
     #[ORM\GeneratedValue]
     #[ORM\Column]
+    #[Groups(['device:read'])]
     private ?int $id = null;
 
     #[ORM\ManyToOne(targetEntity: User::class, inversedBy: 'devices')]
     #[ORM\JoinColumn(name: 'user_id', referencedColumnName: 'id', nullable: false, onDelete: 'CASCADE')]
+    #[Groups(['device:read'])]
     private ?User $owner = null;
 
     #[ORM\Column(length: 100)]
+    #[Assert\NotBlank(message: 'Device identifier/name (no) is required.')]
+    #[Assert\Length(max: 100)]
+    #[Groups(['device:read', 'device:write'])]
     private ?string $no = null;
 
     #[ORM\Column(length: 150, nullable: true)]
+    #[Assert\Length(max: 150)]
+    #[Groups(['device:read', 'device:write'])]
     private ?string $location = null;
 
+    #[ApiProperty(readable: false, writable: false)]
     #[ORM\Column(length: 64, unique: true)]
     private ?string $apiTokenHash = null;
 
+    #[Groups(['device:create:read'])]
+    private ?string $plainApiToken = null;
+
     #[ORM\Column(options: ['default' => true])]
+    #[Groups(['device:read', 'device:write'])]
     private bool $isActive = true;
 
     #[ORM\Column(nullable: true)]
+    #[Groups(['device:read'])]
     private ?\DateTimeImmutable $lastSeenAt = null;
 
     #[ORM\Column]
+    #[Groups(['device:read'])]
     private ?\DateTimeImmutable $createdAt = null;
 
     /**
      * @var Collection<int, Sensors>
      */
-    #[ORM\OneToMany(targetEntity: Sensors::class, mappedBy: 'device')]
+    #[ORM\OneToMany(targetEntity: Sensors::class, mappedBy: 'device', orphanRemoval: true)]
+    #[Groups(['device:read'])]
     private Collection $sensors;
 
     /**
      * @var Collection<int, Commands>
      */
-    #[ORM\OneToMany(targetEntity: Commands::class, mappedBy: 'device')]
+    #[ORM\OneToMany(targetEntity: Commands::class, mappedBy: 'device', orphanRemoval: true)]
+    #[Groups(['device:read'])]
     private Collection $commands;
 
     public function __construct()
     {
         $this->sensors = new ArrayCollection();
         $this->commands = new ArrayCollection();
+        $this->createdAt = new \DateTimeImmutable();
     }
 
     public function getId(): ?int
@@ -69,7 +108,7 @@ class Device
 
     public function setNo(string $no): static
     {
-        $this->no = $no;
+        $this->no = trim($no);
         return $this;
     }
 
@@ -80,7 +119,7 @@ class Device
 
     public function setLocation(?string $location): static
     {
-        $this->location = $location;
+        $this->location = $location !== null ? trim($location) : null;
         return $this;
     }
 
@@ -92,6 +131,17 @@ class Device
     public function setApiTokenHash(string $apiTokenHash): static
     {
         $this->apiTokenHash = $apiTokenHash;
+        return $this;
+    }
+
+    public function getPlainApiToken(): ?string
+    {
+        return $this->plainApiToken;
+    }
+
+    public function setPlainApiToken(?string $plainApiToken): static
+    {
+        $this->plainApiToken = $plainApiToken;
         return $this;
     }
 

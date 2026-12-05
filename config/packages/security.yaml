@@ -1,26 +1,35 @@
 security:
-    # https://symfony.com/doc/current/security.html#registering-the-user-hashing-passwords
     password_hashers:
         Symfony\Component\Security\Core\User\PasswordAuthenticatedUserInterface: 'auto'
 
-    # https://symfony.com/doc/current/security.html#loading-the-user-the-user-provider
     providers:
-        users :
-         entity:
-             class: App\Entity\User
-             property: email
+        users:
+            entity:
+                class: App\Entity\User
+                property: email
 
     firewalls:
         dev:
-            # Ensure dev tools and static assets are always allowed
             pattern: ^/_(profiler|_wdt)
             security: false
+
+        register:
+            pattern: ^/api/register$
+            stateless: true
+            security: false
+
+        iot:
+            pattern: ^/api/iot
+            stateless: true
+            custom_authenticators:
+                - App\Security\DeviceTokenAuthenticator
+
         api:
             pattern: ^/api
             stateless: true
             provider: users
             jwt: ~
-        
+
         main:
             pattern: ^/auth/login
             stateless: true
@@ -32,29 +41,19 @@ security:
                 success_handler: lexik_jwt_authentication.handler.authentication_success
                 failure_handler: lexik_jwt_authentication.handler.authentication_failure
 
-            # Activate different ways to authenticate:
-            # https://symfony.com/doc/current/security.html#the-firewall
-
-            # https://symfony.com/doc/current/security/impersonating_user.html
-            # switch_user: true
     role_hierarchy:
         ROLE_ADMIN: [ROLE_USER]
-            
+
     access_decision_manager:
         strategy: unanimous
 
-    # Note: Only the *first* matching rule is applied
     access_control:
-        # - { path: ^/admin, roles: ROLE_ADMIN }
-        # - { path: ^/profile, roles: ROLE_USER }
-
-#Swagger UI docs :
-    # - { path: ^/context, roles: PUBLIC_ACCESS }
-#context:
-    # - { path: ^/auth, roles: PUBLIC_ACCESS }
-    # - { path: ^/roles, roles: IS_AUTHENTIFIED_FULLY }
-
-
-
-
-
+        - { path: ^/api/docs, roles: PUBLIC_ACCESS }
+        - { path: ^/api/contexts, roles: PUBLIC_ACCESS }
+        - { path: ^/api/errors, roles: PUBLIC_ACCESS }
+        - { path: ^/api/validation_errors, roles: PUBLIC_ACCESS }
+        - { path: ^/auth/login, roles: PUBLIC_ACCESS }
+        - { path: ^/api/register$, roles: PUBLIC_ACCESS }
+        - { path: ^/api$, roles: PUBLIC_ACCESS }
+        - { path: ^/api/iot, roles: ROLE_DEVICE }
+        - { path: ^/api, roles: IS_AUTHENTICATED_FULLY }

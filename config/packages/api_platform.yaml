@@ -1,7 +1,16 @@
 api_platform:
-    title: Hello API Platform
+    title: Smart Greenhouse API
     version: 1.0.0
     defaults:
         stateless: true
         cache_headers:
             vary: ['Content-Type', 'Authorization', 'Origin']
+    formats:
+        jsonld: ['application/ld+json']
+        json: ['application/json']
+    swagger:
+        persist_authorization: true
+        http_auth:
+            JWT:
+                scheme: bearer
+                bearerFormat: JWT

@@ -2,38 +2,91 @@
 
 namespace App\Entity;
 
-
+use ApiPlatform\Metadata\ApiProperty;
+use ApiPlatform\Metadata\ApiResource;
+use ApiPlatform\Metadata\Delete;
+use ApiPlatform\Metadata\Get;
+use ApiPlatform\Metadata\GetCollection;
+use ApiPlatform\Metadata\Patch;
+use ApiPlatform\Metadata\Post;
 use App\Repository\UserRepository;
+use App\State\UserWriteProcessor;
 use Doctrine\Common\Collections\ArrayCollection;
 use Doctrine\Common\Collections\Collection;
 use Doctrine\ORM\Mapping as ORM;
-
-use ApiPlatform\Metadata\ApiResource;
-use Symfony\Component\Security\Core\User\UserInterface;
+use Symfony\Bridge\Doctrine\Validator\Constraints\UniqueEntity;
 use Symfony\Component\Security\Core\User\PasswordAuthenticatedUserInterface;
-
+use Symfony\Component\Security\Core\User\UserInterface;
+use Symfony\Component\Serializer\Attribute\Groups;
+use Symfony\Component\Serializer\Attribute\SerializedName;
+use Symfony\Component\Validator\Constraints as Assert;
 
 #[ORM\Entity(repositoryClass: UserRepository::class)]
 #[ORM\Table(name: '`user`')]
-#[ApiResource]
-
-class User implements UserInterface, PasswordAuthenticatedUserInterface{
+#[UniqueEntity(fields: ['email'], message: 'This email is already registered.')]
+#[ApiResource(
+    operations: [
+        new Get(security: "is_granted('ROLE_ADMIN') or object == user"),
+        new GetCollection(security: "is_granted('ROLE_ADMIN')"),
+        new Post(
+            denormalizationContext: ['groups' => ['user:create']],
+            validationContext: ['groups' => ['Default', 'user:create']],
+            security: "is_granted('ROLE_ADMIN')",
+            processor: UserWriteProcessor::class
+        ),
+        new Patch(
+            denormalizationContext: ['groups' => ['user:update']],
+            validationContext: ['groups' => ['Default', 'user:update']],
+            security: "is_granted('ROLE_ADMIN') or object == user",
+            processor: UserWriteProcessor::class
+        ),
+        new Delete(security: "is_granted('ROLE_ADMIN') or object == user"),
+    ],
+    normalizationContext: ['groups' => ['user:read']],
+)]
+class User implements UserInterface, PasswordAuthenticatedUserInterface
+{
     #[ORM\Id]
     #[ORM\GeneratedValue]
     #[ORM\Column]
+    #[Groups(['user:read'])]
     private ?int $id = null;
 
     #[ORM\Column(length: 255, nullable: true)]
+    #[Assert\NotBlank(message: 'First name is required.')]
+    #[Assert\Length(max: 255)]
+    #[Groups(['user:read', 'user:create', 'user:update'])]
     private ?string $firstName = null;
 
     #[ORM\Column(length: 255, nullable: true)]
+    #[Assert\NotBlank(message: 'Last name is required.')]
+    #[Assert\Length(max: 255)]
+    #[Groups(['user:read', 'user:create', 'user:update'])]
     private ?string $lastName = null;
 
-    #[ORM\Column(length: 255)]
+    #[ORM\Column(length: 255, unique: true)]
+    #[Assert\NotBlank(message: 'Email is required.')]
+    #[Assert\Email(message: 'Invalid email address.')]
+    #[Assert\Length(max: 255)]
+    #[Groups(['user:read', 'user:create', 'user:update'])]
     private ?string $email = null;
 
+    /**
+     * @var list<string>
+     */
+    #[ORM\Column(type: 'json', options: ['default' => '[]'])]
+    #[Groups(['user:read'])]
+    private array $roles = [];
+
+    #[ApiProperty(readable: false, writable: false)]
     #[ORM\Column(length: 255)]
     private ?string $password = null;
+
+    #[SerializedName('password')]
+    #[Assert\NotBlank(message: 'Password is required.', groups: ['user:create'])]
+    #[Assert\Length(min: 8, minMessage: 'Password must be at least 8 characters long.', groups: ['user:create', 'user:update'])]
+    #[Groups(['user:create', 'user:update'])]
+    private ?string $plainPassword = null;
 
     /**
      * @var Collection<int, Device>
@@ -65,8 +118,7 @@ class User implements UserInterface, PasswordAuthenticatedUserInterface{
 
     public function setFirstName(?string $firstName): static
     {
-        $this->firstName = $firstName;
-
+        $this->firstName = $firstName !== null ? trim($firstName) : null;
         return $this;
     }
 
@@ -77,8 +129,7 @@ class User implements UserInterface, PasswordAuthenticatedUserInterface{
 
     public function setLastName(?string $lastName): static
     {
-        $this->lastName = $lastName;
-
+        $this->lastName = $lastName !== null ? trim($lastName) : null;
         return $this;
     }
 
@@ -89,8 +140,7 @@ class User implements UserInterface, PasswordAuthenticatedUserInterface{
 
     public function setEmail(string $email): static
     {
-        $this->email = $email;
-
+        $this->email = mb_strtolower(trim($email));
         return $this;
     }
 
@@ -102,80 +152,105 @@ class User implements UserInterface, PasswordAuthenticatedUserInterface{
     public function setPassword(string $password): static
     {
         $this->password = $password;
+        return $this;
+    }
+
+    public function getPlainPassword(): ?string
+    {
+        return $this->plainPassword;
+    }
+
+    public function setPlainPassword(?string $plainPassword): static
+    {
+        $this->plainPassword = $plainPassword;
+        return $this;
+    }
+
+    public function getUserIdentifier(): string
+    {
+        return (string) $this->email;
+    }
+
+    /**
+     * @return list<string>
+     */
+    public function getRoles(): array
+    {
+        $roles = $this->roles;
+        $roles[] = 'ROLE_USER';
+
+        return array_values(array_unique($roles));
+    }
+
+    /**
+     * @param list<string> $roles
+     */
+    public function setRoles(array $roles): static
+    {
+        $this->roles = array_values(array_unique($roles));
+        return $this;
+    }
+
+    public function eraseCredentials(): void
+    {
+        $this->plainPassword = null;
+    }
+
+    /**
+     * @return Collection<int, Device>
+     */
+    public function getDevices(): Collection
+    {
+        return $this->devices;
+    }
+
+    public function addDevice(Device $device): static
+    {
+        if (!$this->devices->contains($device)) {
+            $this->devices->add($device);
+            $device->setOwner($this);
+        }
 
         return $this;
     }
-    public function getUserIdentifier(): string
-{
-    return (string) $this->email;
-}
 
-public function getRoles(): array
-{
-    return ['ROLE_USER'];
-}
-
-public function eraseCredentials(): void
-{
-}
-
-/**
- * @return Collection<int, Device>
- */
-public function getDevices(): Collection
-{
-    return $this->devices;
-}
-
-public function addDevice(Device $device): static
-{
-    if (!$this->devices->contains($device)) {
-        $this->devices->add($device);
-        $device->setOwner($this);
-    }
-
-    return $this;
-}
-
-public function removeDevice(Device $device): static
-{
-    if ($this->devices->removeElement($device)) {
-        // set the owning side to null (unless already changed)
-        if ($device->getOwner() === $this) {
-            $device->setOwner(null);
+    public function removeDevice(Device $device): static
+    {
+        if ($this->devices->removeElement($device)) {
+            if ($device->getOwner() === $this) {
+                $device->setOwner(null);
+            }
         }
+
+        return $this;
     }
 
-    return $this;
-}
-
-/**
- * @return Collection<int, Commands>
- */
-public function getCommands(): Collection
-{
-    return $this->commands;
-}
-
-public function addCommand(Commands $command): static
-{
-    if (!$this->commands->contains($command)) {
-        $this->commands->add($command);
-        $command->setCreatedBy($this);
+    /**
+     * @return Collection<int, Commands>
+     */
+    public function getCommands(): Collection
+    {
+        return $this->commands;
     }
 
-    return $this;
-}
-
-public function removeCommand(Commands $command): static
-{
-    if ($this->commands->removeElement($command)) {
-        // set the owning side to null (unless already changed)
-        if ($command->getCreatedBy() === $this) {
-            $command->setCreatedBy(null);
+    public function addCommand(Commands $command): static
+    {
+        if (!$this->commands->contains($command)) {
+            $this->commands->add($command);
+            $command->setCreatedBy($this);
         }
+
+        return $this;
     }
 
-    return $this;
-}
+    public function removeCommand(Commands $command): static
+    {
+        if ($this->commands->removeElement($command)) {
+            if ($command->getCreatedBy() === $this) {
+                $command->setCreatedBy(null);
+            }
+        }
+
+        return $this;
+    }
 }

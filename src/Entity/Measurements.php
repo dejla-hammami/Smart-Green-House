@@ -2,35 +2,70 @@
 
 namespace App\Entity;
 
-use App\Repository\MeasurementsRepository;
-use Doctrine\Common\Collections\ArrayCollection;
-use Doctrine\Common\Collections\Collection;
-use Doctrine\ORM\Mapping as ORM;
 use ApiPlatform\Metadata\ApiResource;
+use ApiPlatform\Metadata\Delete;
+use ApiPlatform\Metadata\Get;
+use ApiPlatform\Metadata\GetCollection;
+use ApiPlatform\Metadata\Patch;
+use ApiPlatform\Metadata\Post;
+use App\Repository\MeasurementsRepository;
+use App\State\MeasurementCreateProcessor;
+use Doctrine\ORM\Mapping as ORM;
+use Symfony\Component\Serializer\Attribute\Groups;
+use Symfony\Component\Validator\Constraints as Assert;
 
-
-
-#[ApiResource]
+#[ApiResource(
+    operations: [
+        new Get(security: "is_granted('ROLE_ADMIN') or object.getSensor().getDevice().getOwner() == user"),
+        new GetCollection(),
+        new Post(
+            securityPostDenormalize: "is_granted('ROLE_ADMIN') or (object.getSensor() != null and object.getSensor().getDevice().getOwner() == user)",
+            processor: MeasurementCreateProcessor::class
+        ),
+        new Patch(
+            security: "is_granted('ROLE_ADMIN') or object.getSensor().getDevice().getOwner() == user",
+            securityPostDenormalize: "is_granted('ROLE_ADMIN') or (object.getSensor() != null and object.getSensor().getDevice().getOwner() == user)"
+        ),
+        new Delete(security: "is_granted('ROLE_ADMIN') or object.getSensor().getDevice().getOwner() == user"),
+    ],
+    normalizationContext: ['groups' => ['measurement:read']],
+    denormalizationContext: ['groups' => ['measurement:write']],
+)]
 #[ORM\Entity(repositoryClass: MeasurementsRepository::class)]
 class Measurements
 {
     #[ORM\Id]
     #[ORM\GeneratedValue]
     #[ORM\Column]
+    #[Groups(['measurement:read'])]
     private ?int $id = null;
 
     #[ORM\ManyToOne(inversedBy: 'measurements')]
-    #[ORM\JoinColumn(nullable: false)]
+    #[ORM\JoinColumn(nullable: false, onDelete: 'CASCADE')]
+    #[Assert\NotNull(message: 'Sensor is required.')]
+    #[Groups(['measurement:read', 'measurement:write'])]
     private ?Sensors $sensor = null;
 
     #[ORM\Column]
+    #[Assert\NotNull(message: 'Measurement value is required.')]
+    #[Groups(['measurement:read', 'measurement:write'])]
     private ?float $value = null;
 
     #[ORM\Column]
+    #[Assert\NotNull(message: 'Measurement timestamp is required.')]
+    #[Groups(['measurement:read', 'measurement:write'])]
     private ?\DateTimeImmutable $measuredAt = null;
 
     #[ORM\Column]
+    #[Groups(['measurement:read'])]
     private ?\DateTimeImmutable $createdAt = null;
+
+    public function __construct()
+    {
+        $now = new \DateTimeImmutable();
+        $this->measuredAt = $now;
+        $this->createdAt = $now;
+    }
 
     public function getId(): ?int
     {
