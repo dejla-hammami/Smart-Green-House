@@ -1,17 +1,392 @@
-# smart_greenhouse
+# Smart Greenhouse — API IoT (Symfony 7.4)
 
-Smart Greenhouse Monitoring App
+API REST de supervision d'une serre connectée : utilisateurs, serres/appareils,
+capteurs, mesures et commandes d'actionneurs. Authentification des utilisateurs
+par JWT, authentification des objets connectés par jeton d'appareil.
 
-## Getting Started
+> **État du dépôt** — le dépôt contient l'API Symfony à la racine **et** plusieurs
+> copies d'une application Flutter (`lib/`, `mobile/`, `ProjetProgMobile/`).
+> Le `Dockerfile` racine construit désormais **l'API** (et non l'APK Flutter).
+> Voir la section [Application mobile](#application-mobile).
 
-This project is a starting point for a Flutter application.
+---
 
-A few resources to get you started if this is your first Flutter project:
+## Sommaire
 
-- [Learn Flutter](https://docs.flutter.dev/get-started/learn-flutter)
-- [Write your first Flutter app](https://docs.flutter.dev/get-started/codelab)
-- [Flutter learning resources](https://docs.flutter.dev/reference/learning-resources)
+- [Architecture](#architecture)
+- [Prérequis](#prérequis)
+- [Démarrage rapide](#démarrage-rapide)
+- [Variables d'environnement](#variables-denvironnement)
+- [Clés JWT](#clés-jwt)
+- [Base de données et migrations](#base-de-données-et-migrations)
+- [Lancer l'API](#lancer-lapi)
+- [Tests](#tests)
+- [CI GitHub Actions](#ci-github-actions)
+- [Déploiement Render](#déploiement-render)
+- [Référence API](#référence-api)
+- [Application mobile](#application-mobile)
+- [Sécurité](#sécurité)
+- [Limitations connues](#limitations-connues)
 
-For help getting started with Flutter development, view the
-[online documentation](https://docs.flutter.dev/), which offers tutorials,
-samples, guidance on mobile development, and a full API reference.
+---
+
+## Architecture
+
+| Élément | Version / choix |
+|---|---|
+| PHP | 8.3 (plateforme Composer fixée à 8.3.0) |
+| Symfony | 7.4 LTS |
+| API Platform | 5.x |
+| Doctrine ORM | 3.x |
+| Base de données | PostgreSQL 16 (compose) / 17 (local vérifié) |
+| Authentification | Lexik JWT 3.x + jeton d'appareil (`X-Device-Token`) |
+| Documentation | OpenAPI / Swagger UI sur `/api/docs` |
+| Conteneur | `php:8.3-cli-alpine`, serveur PHP intégré (démo/Render) |
+| CI | GitHub Actions (Composer, lint PHP, PHPUnit + PostgreSQL, build Docker) |
+
+Entités : `User`, `Device`, `Sensors`, `Measurements`, `Commands`.
+
+---
+
+## Prérequis
+
+- PHP **8.3+** avec les extensions `ctype`, `iconv`, `pdo_pgsql`, `intl`, `mbstring`, `openssl`, `zip`
+- [Composer](https://getcomposer.org/) 2.x
+- PostgreSQL 16/17 **ou** Docker + Docker Compose
+- (mobile uniquement) Flutter SDK récent
+
+---
+
+## Démarrage rapide
+
+### Option A — Docker Compose (recommandé)
+
+Les clés JWT ne sont **pas** versionnées. Il faut donc les générer sur la machine
+hôte avant de démarrer les conteneurs (le volume `config/jwt` est monté en
+lecture seule dans le conteneur) :
+
+```bash
+composer install
+php bin/console lexik:jwt:generate-keypair
+docker compose up --build
+```
+
+- API : <http://localhost:8000/api>
+- Swagger UI : <http://localhost:8000/api/docs>
+- PostgreSQL : `localhost:5432` (base `greenhouse`, utilisateur `postgres`)
+
+`compose.override.yaml` publie le port PostgreSQL pour le développement local.
+Le conteneur `app` applique automatiquement les migrations au démarrage
+(`start-api.sh`).
+
+### Option B — PHP local + PostgreSQL
+
+```bash
+composer install
+
+# 1. Configurer la connexion dans .env (ne pas committer .env)
+#    DATABASE_URL="postgresql://postgres:motdepasse@127.0.0.1:5432/greenhouse?serverVersion=17&charset=utf8"
+
+# 2. Clés JWT (respecte JWT_PASSPHRASE défini dans .env)
+php bin/console lexik:jwt:generate-keypair
+
+# 3. Base + schéma
+php bin/console doctrine:database:create --if-not-exists
+php bin/console doctrine:migrations:migrate --no-interaction
+
+# 4. Serveur de développement
+php -S 0.0.0.0:8000 -t public public/router.php
+```
+
+> `public/router.php` est indispensable : sans lui, `php -S -t public` renvoie
+> des 404 sur toutes les routes Symfony (`/api`, `/auth/login`, ...).
+
+---
+
+## Variables d'environnement
+
+Copier `.env.example` vers `.env` puis renseigner les valeurs locales :
+
+```bash
+cp .env.example .env
+```
+
+| Variable | Rôle | Exemple / remarque |
+|---|---|---|
+| `APP_ENV` | Environnement | `dev`, `test`, `prod` |
+| `APP_DEBUG` | Debug | `1` en dev, `0` en prod |
+| `APP_SECRET` | Secret Symfony | valeur aléatoire, **obligatoire en prod** |
+| `DEFAULT_URI` | URL publique | `https://smartgreenhouse-v98g.onrender.com` |
+| `DATABASE_URL` | Connexion PostgreSQL | doit inclure `serverVersion` |
+| `JWT_SECRET_KEY` | Clé privée | chemin de fichier **ou** contenu PEM |
+| `JWT_PUBLIC_KEY` | Clé publique | chemin de fichier **ou** contenu PEM |
+| `JWT_PASSPHRASE` | Passphrase des clés | vide si clés non chiffrées |
+| `CORS_ALLOW_ORIGIN` | Origines autorisées (regex) | adapter au frontend |
+
+**Ne jamais committer `.env`** : il contient les identifiants réels. Le fichier
+est ignoré par `.gitignore` avec `config/jwt/*.pem`.
+
+---
+
+## Clés JWT
+
+```bash
+php bin/console lexik:jwt:generate-keypair --overwrite
+```
+
+- Génère `config/jwt/private.pem` et `config/jwt/public.pem`.
+- Les clés sont chiffrées avec `JWT_PASSPHRASE` (`.env`).
+- `config/jwt/*.pem` est ignoré par Git et par le contexte Docker.
+
+En production (Render), deux possibilités :
+
+1. **Contenu PEM dans les variables d'environnement** (recommandé sans disque
+   persistant) : coller le contenu de `private.pem` dans `JWT_SECRET_KEY`, celui
+   de `public.pem` dans `JWT_PUBLIC_KEY`, et définir `JWT_PASSPHRASE`.
+   Lexik accepte directement le contenu PEM lorsque la valeur n'est pas un
+   chemin de fichier.
+2. **Fichiers sur un disque persistant** : monter un disque et pointer
+   `JWT_SECRET_KEY` / `JWT_PUBLIC_KEY` vers les fichiers.
+
+Sans clés valides, `POST /auth/login` échoue (500). C'est le point de
+configuration à vérifier en premier sur un déploiement.
+
+---
+
+## Base de données et migrations
+
+```bash
+php bin/console doctrine:database:create --if-not-exists
+php bin/console doctrine:migrations:migrate --no-interaction
+php bin/console doctrine:schema:validate
+```
+
+- Les migrations sont dans `migrations/`.
+- En environnement `test`, le nom de base est suffixé `_test`
+  (`config/packages/doctrine.yaml`).
+- `doctrine:schema:validate` doit afficher **Mapping OK** et **Database OK**.
+
+---
+
+## Lancer l'API
+
+### Développement
+
+```bash
+php -S 0.0.0.0:8000 -t public public/router.php
+```
+
+### Production (image Docker)
+
+```bash
+docker build -t smart-greenhouse-api .
+docker run --rm -p 8000:8000 \
+  -e APP_ENV=prod -e APP_DEBUG=0 -e APP_SECRET=... \
+  -e DATABASE_URL='postgresql://user:pass@host:5432/db?serverVersion=16&charset=utf8' \
+  -e JWT_SECRET_KEY='...PEM...' -e JWT_PUBLIC_KEY='...PEM...' -e JWT_PASSPHRASE=... \
+  smart-greenhouse-api
+```
+
+L'image :
+
+- installe les dépendances sans `vendor/` local (`.dockerignore`),
+- écoute sur `0.0.0.0:$PORT` (Render),
+- applique les migrations au démarrage (avec attente de la base),
+- expose un `HEALTHCHECK` sur `/api`.
+
+---
+
+## Tests
+
+Les tests fonctionnels utilisent **PostgreSQL** (pas SQLite) et tronquent les
+tables entre les tests.
+
+```bash
+# Base de test (suffixe _test ajouté automatiquement)
+php bin/console doctrine:database:create --if-not-exists --env=test
+php bin/console doctrine:migrations:migrate --no-interaction --env=test
+
+php bin/phpunit
+```
+
+Résultat de référence de l'audit (PHP 8.3.28 + PostgreSQL 17) :
+
+```text
+OK (14 tests, 127 assertions)
+```
+
+> Les tests nécessitent des clés JWT valides et une base accessible. En CI, une
+> base PostgreSQL 16 est fournie comme service et les clés sont générées à la
+> volée.
+
+---
+
+## CI GitHub Actions
+
+`.github/workflows/ci.yml` exécute 4 jobs sur chaque push (`main`, `develop`) et
+chaque Pull Request :
+
+1. **composer-validate** — `composer validate --strict` (JSON + lock synchronisé)
+2. **lint** — `php -l` sur `src/`, `tests/`, `bin/`
+3. **tests** — PHPUnit avec PostgreSQL 16 + clés JWT générées
+4. **docker** — `docker build` puis `php bin/console about` dans l'image
+
+---
+
+## Déploiement Render
+
+URL existante : <https://smartgreenhouse-v98g.onrender.com>
+
+Configuration attendue du service Render :
+
+| Paramètre | Valeur |
+|---|---|
+| Runtime | **Docker** |
+| Dockerfile | `./Dockerfile` (racine) |
+| Health check path | `/api` |
+| Port | Render fournit `$PORT` (l'image l'utilise) |
+
+Variables d'environnement à définir dans Render (jamais dans le dépôt) :
+
+```text
+APP_ENV=prod
+APP_DEBUG=0
+APP_SECRET=<valeur aléatoire>
+DEFAULT_URI=https://smartgreenhouse-v98g.onrender.com
+DATABASE_URL=<URL PostgreSQL managée avec ?serverVersion=16&charset=utf8>
+JWT_SECRET_KEY=<contenu PEM de private.pem>
+JWT_PUBLIC_KEY=<contenu PEM de public.pem>
+JWT_PASSPHRASE=<passphrase utilisée pour les clés>
+CORS_ALLOW_ORIGIN=<regex des origines du frontend>
+```
+
+Points d'attention :
+
+- La base PostgreSQL de Render (ou externe) doit être accessible depuis le
+  service ; les migrations sont appliquées au démarrage.
+- Le plan gratuit a un système de fichiers éphémère : privilégier le **contenu
+  PEM** pour les clés JWT plutôt que des fichiers.
+- `php -S` est un serveur de démonstration mono-processus. Pour une charge réelle,
+  remplacer par FrankenPHP ou nginx + PHP-FPM.
+- Vérifier les logs Render au premier déploiement (`cache:clear`, migrations).
+
+---
+
+## Référence API
+
+| Méthode | Route | Auth | Description |
+|---|---|---|---|
+| `POST` | `/api/register` | public | Inscription |
+| `POST` | `/auth/login` | public | Connexion → `{ token, id, firstname, lastname, email, roles }` |
+| `GET` | `/api/me` | JWT | Profil courant |
+| `GET` | `/api/docs` | public | Swagger UI |
+| `GET` | `/api/docs.jsonopenapi` | public | Schéma OpenAPI |
+| `GET/POST` | `/api/devices` | JWT | Liste / création de serres |
+| `POST` | `/api/devices/{id}/regenerate-token` | JWT (propriétaire/admin) | Nouveau jeton d'appareil |
+| `GET/POST` | `/api/sensors` | JWT | Capteurs |
+| `GET/POST` | `/api/measurements` | JWT | Mesures |
+| `GET/POST` | `/api/commands` | JWT | Commandes |
+| `GET` | `/api/users` | JWT admin | Utilisateurs |
+| `POST` | `/api/iot/measurements` | `X-Device-Token` | Envoi d'une mesure par l'objet |
+| `GET` | `/api/iot/commands` | `X-Device-Token` | Commandes en attente |
+| `PATCH` | `/api/iot/commands/{id}` | `X-Device-Token` | Acquittement d'une commande |
+
+Exemple de flux vérifié :
+
+```bash
+# Inscription
+curl -X POST http://localhost:8000/api/register \
+  -H 'Content-Type: application/json' \
+  -d '{"firstName":"Ada","lastName":"Lovelace","email":"ada@example.com","password":"StrongPass123!"}'
+
+# Connexion
+curl -X POST http://localhost:8000/auth/login \
+  -H 'Content-Type: application/json' \
+  -d '{"email":"ada@example.com","password":"StrongPass123!"}'
+
+# Création d'une serre (JWT)
+curl -X POST http://localhost:8000/api/devices \
+  -H "Authorization: Bearer $TOKEN" -H 'Content-Type: application/json' \
+  -d '{"no":"SGH-001","location":"Serre A"}'
+# → la réponse contient plainApiToken (affiché une seule fois)
+
+# Mesure envoyée par l'objet
+curl -X POST http://localhost:8000/api/iot/measurements \
+  -H "X-Device-Token: $DEVICE_TOKEN" -H 'Content-Type: application/json' \
+  -d '{"sensorType":"temperature","value":24.1}'
+```
+
+---
+
+## Application mobile
+
+Le dossier contient **trois copies** de l'application Flutter :
+
+- `lib/` (racine, avec `pubspec.yaml`, `android/`, `ios/`, ...)
+- `mobile/`
+- `ProjetProgMobile/SmartGreenHouseProject/`
+
+**État constaté pendant l'audit** : l'interface est une maquette statique.
+
+- `sign_in.dart` navigue directement vers le tableau de bord sans appel HTTP ;
+- `sign_up.dart` a un bouton `onPressed: () {}` (aucune action) ;
+- aucun client HTTP, aucune gestion de jeton, aucun `shared_preferences`/`http`
+  dans `pubspec.yaml`.
+
+L'API est néanmoins prête et son contrat est vérifié (voir
+[Référence API](#référence-api)). Pour brancher l'application :
+
+1. Ajouter `http: ^1.2.0` (ou `dio`) au `pubspec.yaml` de la copie retenue.
+2. Créer un client API avec une URL de base configurable :
+   - émulateur Android → `http://10.0.2.2:8000`
+   - appareil physique → `http://<IP-du-PC>:8000`
+   - production → `https://smartgreenhouse-v98g.onrender.com`
+3. `POST /auth/login` → stocker `token`, puis envoyer
+   `Authorization: Bearer <token>` sur `/api/*`.
+4. Remplacer les valeurs statiques du tableau de bord par
+   `GET /api/devices`, `GET /api/sensors`, `GET /api/measurements`.
+5. Conserver une seule copie du projet Flutter (recommandé : `mobile/`) pour
+   éviter les divergences.
+
+> L'intégration mobile n'a **pas** été modifiée pendant cet audit : le SDK
+> Flutter n'est pas installé dans l'environnement de vérification, donc aucune
+> compilation/analyse Dart n'aurait pu être garantie. Ne pas considérer la
+> maquette actuelle comme connectée à l'API.
+
+---
+
+## Sécurité
+
+- `.env`, `.env.local`, `.env.*` (sauf `.env.example` et `.env.test`) et
+  `config/jwt/*.pem` sont ignorés par Git.
+- Si `.env` ou des clés ont déjà été commités dans l'historique, les retirer du
+  suivi **sans supprimer le fichier local** :
+
+  ```bash
+  git rm --cached .env
+  git rm --cached config/jwt/private.pem config/jwt/public.pem
+  ```
+
+  puis **faire tourner** le mot de passe PostgreSQL, `APP_SECRET` et la
+  passphrase JWT (l'historique Git conserve les anciennes valeurs).
+- Ne jamais placer de secret dans `.env.example`, dans le README, dans un
+  workflow ou dans une image Docker.
+- `APP_ENV=prod` + `APP_DEBUG=0` en production (sinon les traces exposent la
+  configuration et les requêtes SQL).
+- Les collections sont filtrées par propriétaire (`CurrentUserExtension`) ; les
+  routes d'administration vérifient `ROLE_ADMIN`.
+- Le jeton d'appareil est stocké **haché** (`sha256`) ; le jeton en clair n'est
+  renvoyé qu'à la création / régénération.
+
+---
+
+## Limitations connues
+
+- Serveur PHP intégré (`php -S`) : mono-processus, adapté à la démo/Render,
+  pas à une production à forte charge.
+- Application mobile statique (voir ci-dessus).
+- Le dépôt mélange l'API et plusieurs copies Flutter ; une réorganisation
+  (API à la racine, mobile dans `mobile/`) reste à faire.
+- Les tests fonctionnels dépendent de PostgreSQL (pas de SQLite).
+- Aucune vérification du déploiement Render réel n'a pu être faite depuis
+  l'environnement d'audit (pas d'accès aux logs Render).

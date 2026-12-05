@@ -1,6 +1,66 @@
+# ============================================================
+#  Smart Greenhouse — image de l'API Symfony
+#  Cible : Render (Docker) / docker compose / CI
+# ============================================================
+FROM php:8.3-cli-alpine
 
-FROM smart-greenhouse:latest AS builder
+# --- Extensions système nécessaires à Symfony + PostgreSQL ---
+RUN apk add --no-cache libpq icu-libs oniguruma libzip \
+    && apk add --no-cache --virtual .build-deps \
+        $PHPIZE_DEPS \
+        postgresql-dev \
+        icu-dev \
+        oniguruma-dev \
+        libzip-dev \
+    && docker-php-ext-install -j"$(nproc)" pdo_pgsql intl opcache zip \
+    && apk del .build-deps \
+    && rm -rf /tmp/*
 
-FROM scratch
+# --- Opcache : code immuable en production ---
+RUN { \
+        echo 'opcache.enable=1'; \
+        echo 'opcache.memory_consumption=256'; \
+        echo 'opcache.max_accelerated_files=20000'; \
+        echo 'opcache.validate_timestamps=0'; \
+    } > /usr/local/etc/php/conf.d/opcache.ini
 
-COPY --from=builder /app/build/app/outputs/flutter-apk/app-release.apk /app-release.apk
+COPY --from=composer:2 /usr/bin/composer /usr/local/bin/composer
+
+WORKDIR /app
+
+# --- Dépendances PHP (sans scripts : pas d'APP_SECRET au build) ---
+COPY composer.json composer.lock symfony.lock ./
+RUN COMPOSER_ALLOW_SUPERUSER=1 composer install \
+        --no-dev \
+        --no-scripts \
+        --no-plugins \
+        --no-interaction \
+        --no-progress \
+        --prefer-dist \
+        --optimize-autoloader \
+        --classmap-authoritative
+
+# --- Code applicatif ---
+COPY . .
+
+RUN COMPOSER_ALLOW_SUPERUSER=1 composer dump-autoload \
+        --no-dev \
+        --no-scripts \
+        --no-plugins \
+        --optimize \
+        --classmap-authoritative \
+    && mkdir -p var/cache var/log var/share \
+    && chown -R www-data:www-data var
+
+ENV APP_ENV=prod \
+    APP_DEBUG=0 \
+    PORT=8000
+
+USER www-data
+
+EXPOSE 8000
+
+HEALTHCHECK --interval=30s --timeout=5s --start-period=60s --retries=3 \
+    CMD wget -qO- "http://127.0.0.1:${PORT}/api" >/dev/null || exit 1
+
+CMD ["sh", "start-api.sh"]

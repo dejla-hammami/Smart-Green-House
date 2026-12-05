@@ -13,12 +13,30 @@
 
 # Historique git (inutile en production, alourdit le build)
 /.git
+/.gitignore
 
 # Tests et CI (pas besoin en production)
 /tests
 /.github
 /phpunit.dist.xml
 /.phpunit.cache
+
+# Application mobile Flutter (ce n'est pas l'API)
+/android
+/ios
+/linux
+/macos
+/windows
+/web
+/mobile
+/test
+/lib
+/pubspec.yaml
+/pubspec.lock
+/analysis_options.yaml
+/.metadata
+/app-release.apk
+/ProjetProgMobile
 
 # Fichiers hors-source et artefacts
 *.docx
@@ -28,3 +46,4 @@ Dockerfile
 docker-compose*.yaml
 compose.yaml
 compose.override.yaml
+README.md

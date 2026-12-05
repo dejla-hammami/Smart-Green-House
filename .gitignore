@@ -1,4 +1,16 @@
-# Miscellaneous
+# ---- Symfony / API ----
+/.env
+/.env.*
+!/.env.example
+!/.env.test
+/config/jwt/*.pem
+/vendor/
+/var/
+/public/bundles/
+/phpunit.xml
+/.phpunit.cache/
+
+# ---- Miscellaneous ----
 *.class
 *.log
 *.pyc
@@ -23,7 +35,7 @@ migrate_working_dir/
 # is commented out by default.
 #.vscode/
 
-# Flutter/Dart/Pub related
+# ---- Flutter/Dart/Pub related ----
 **/doc/api/
 **/ios/Flutter/.last_build_id
 .dart_tool/
