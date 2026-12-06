@@ -26,7 +26,9 @@ services:
       DATABASE_URL: postgresql://${POSTGRES_USER:-postgres}:${POSTGRES_PASSWORD:-postgres}@database:5432/${POSTGRES_DB:-greenhouse}?serverVersion=16&charset=utf8
       JWT_SECRET_KEY: '%kernel.project_dir%/config/jwt/private.pem'
       JWT_PUBLIC_KEY: '%kernel.project_dir%/config/jwt/public.pem'
-      JWT_PASSPHRASE: ${JWT_PASSPHRASE:-change_me_jwt_passphrase}
+      # Doit correspondre à la passphrase utilisée lors de la génération des
+      # clés dans config/jwt (vide si les clés ne sont pas chiffrées).
+      JWT_PASSPHRASE: ${JWT_PASSPHRASE:-}
       CORS_ALLOW_ORIGIN: ${CORS_ALLOW_ORIGIN:-^https?://(localhost|127\.0\.0\.1)(:[0-9]+)?$}
     ports:
       - "8000:8000"
