@@ -43,6 +43,15 @@ RUN COMPOSER_ALLOW_SUPERUSER=1 composer install \
 # --- Code applicatif ---
 COPY . .
 
+# --- Environnement ---
+# .env n'est pas versionné (il contient les vrais identifiants) et il est exclu
+# par .dockerignore. Or Symfony (Dotenv) exige un fichier .env lisible au boot
+# de bin/console : sans lui -> PathException "Unable to read the .env
+# environment file". On part donc du modèle SANS SECRET ; les variables
+# d'environnement du déploiement (Render, CI, docker run -e ...) restent
+# prioritaires car Dotenv n'écrase pas les variables déjà définies.
+RUN cp .env.example .env
+
 RUN COMPOSER_ALLOW_SUPERUSER=1 composer dump-autoload \
         --no-dev \
         --no-scripts \
