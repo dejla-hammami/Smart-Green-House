@@ -29,11 +29,14 @@ COPY --from=composer:2 /usr/bin/composer /usr/local/bin/composer
 WORKDIR /app
 
 # --- Dépendances PHP (sans scripts : pas d'APP_SECRET au build) ---
+# NB : ne PAS passer --no-plugins ici. Le plugin symfony/runtime génère
+# vendor/autoload_runtime.php, sans lequel bin/console échoue avec
+# "Symfony Runtime is missing". Les plugins autorisés sont déclarés dans
+# la section config.allow-plugins de composer.json.
 COPY composer.json composer.lock symfony.lock ./
 RUN COMPOSER_ALLOW_SUPERUSER=1 composer install \
         --no-dev \
         --no-scripts \
-        --no-plugins \
         --no-interaction \
         --no-progress \
         --prefer-dist \
@@ -55,7 +58,6 @@ RUN cp .env.example .env
 RUN COMPOSER_ALLOW_SUPERUSER=1 composer dump-autoload \
         --no-dev \
         --no-scripts \
-        --no-plugins \
         --optimize \
         --classmap-authoritative \
     && mkdir -p var/cache var/log var/share \
