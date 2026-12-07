@@ -364,6 +364,41 @@ réponse a permis d'identifier deux causes successives :
    manquante (`APP_SECRET`, `DATABASE_URL`, `JWT_*`) ou un cache construit sans elle.
    La vérification finale nécessite le tableau de bord Render (logs + variables).
 
+Reproduction locale avec l'image simulée (aucun `.env` réel, aucune clé JWT,
+valeurs par défaut de `.env.example`, uniquement `APP_ENV=prod APP_DEBUG=0`) :
+
+| Scénario testé | `/` | `/api` |
+|---|---|---|
+| défauts de l'image | 404 | **200** |
+| `CORS_ALLOW_ORIGIN` = regex invalide | 404 | **200** |
+| `DATABASE_URL` = `not-a-url` | 404 | **200** |
+| clés JWT = chaîne non PEM | 404 | **200** |
+| `APP_SECRET` vide | 404 | **200** |
+| `APP_ENV=dev|test|production` | 404 | **200** |
+
+Aucune de ces configurations ne produit de 500 global : le code et les valeurs par
+défaut sont sains. Un 500 sur **`/`** et **`/api`** simultanément ne peut donc venir
+que de l'exécution du conteneur (cache `var/` non inscriptible si l'orchestrateur
+utilise un autre UID, système de fichiers en lecture seule) ou d'une variable
+fournie par Render qui casse la compilation. Le durcissement `chmod 0777 var` et le
+diagnostic des variables au démarrage (`start-api.sh`) visent le premier cas.
+
+**Cause la plus probable du 500 global** : `APP_ENV=dev` sur le service Render.
+L'image est construite avec `composer install --no-dev`, donc
+`symfony/maker-bundle` (dépendance de développement) est absent. En mode `dev`,
+`config/bundles.php` chargeait malgré tout `MakerBundle` : la classe introuvable
+faisait échouer le démarrage du kernel, donc **toutes** les routes (y compris `/`)
+répondaient 500. C'est exactement le symptôme observé. Deux corrections :
+
+- `config/bundles.php` n'enregistre `MakerBundle` que si la classe existe
+  (`class_exists`), donc l'image sans dépendances de dev démarre même si
+  `APP_ENV=dev` ;
+- `start-api.sh` signale explicitement un `APP_ENV` différent de `prod` et rappelle
+  la valeur attendue.
+
+La CI exécute désormais `php bin/console about` dans l'image avec `APP_ENV=dev`
+pour vérifier ce cas. Il reste recommandé de définir `APP_ENV=prod` sur Render.
+
 ---
 
 ## 9. Limites connues
