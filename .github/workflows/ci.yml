@@ -129,3 +129,29 @@ jobs:
             -e DEFAULT_URI='http://localhost' \
             -e CORS_ALLOW_ORIGIN='^https?://localhost$' \
             smart-greenhouse-api:ci php bin/console about
+
+      # Test HTTP réel : démarre le serveur intégré avec le routeur de
+      # production et vérifie que /api répond. Sans cela, une régression du
+      # routeur (ex. SCRIPT_FILENAME) n'était détectée qu'après déploiement.
+      - name: Test HTTP du conteneur (routeur + API Platform)
+        run: |
+          set -e
+          cid=$(docker run -d \
+            -e APP_SECRET=ci-app-secret \
+            -e JWT_PASSPHRASE=ci-jwt-passphrase \
+            -e DATABASE_URL='postgresql://postgres:postgres@127.0.0.1:5432/greenhouse?serverVersion=16&charset=utf8' \
+            -e DEFAULT_URI='http://localhost' \
+            -e CORS_ALLOW_ORIGIN='^https?://localhost$' \
+            smart-greenhouse-api:ci \
+            php -S 0.0.0.0:8000 -t public public/router.php)
+          trap "docker logs $cid; docker rm -f $cid" EXIT
+
+          code=000
+          for i in $(seq 1 30); do
+            code=$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:8000/api || true)
+            [ "$code" = "200" ] && break
+            sleep 2
+          done
+
+          echo "GET /api -> $code"
+          [ "$code" = "200" ]
