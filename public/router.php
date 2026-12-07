@@ -1,14 +1,10 @@
 <?php
 
 /**
- * Routeur pour le serveur web intégré de PHP (`php -S`).
+ * Router script for PHP's built-in web server (`php -S`).
  *
- * Sans ce fichier, `php -S -t public` renvoie 404 sur toutes les URLs
- * Symfony (/api, /auth/login...). Les fichiers statiques présents dans
- * public/ sont servis directement, tout le reste est confié à index.php.
- *
- * La vérification realpath() empêche de servir un fichier hors de public/
- * (par exemple ../../.env) via une URL contenant "..".
+ * Serves existing files from the public directory when present.
+ * Otherwise forwards to index.php.
  */
 
 declare(strict_types=1);
@@ -27,5 +23,10 @@ if (
 ) {
     return false;
 }
+
+// Forward to the front controller. Do NOT let Symfony Runtime execute this
+// router file as the app script; index.php will boot the application.
+$_SERVER['SCRIPT_FILENAME'] = $publicDir . '/index.php';
+$_SERVER['SCRIPT_NAME'] = '/index.php';
 
 require $publicDir . '/index.php';
