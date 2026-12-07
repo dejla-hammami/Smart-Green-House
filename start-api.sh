@@ -17,15 +17,43 @@ PORT="${PORT:-8000}"
 
 echo "[start-api] Démarrage de l'API (env=${APP_ENV:-non-defini}, port=${PORT})"
 
-if [ -z "${APP_SECRET:-}" ]; then
-    echo "[start-api] AVERTISSEMENT : APP_SECRET n'est pas défini."
+# --- Diagnostic des variables (noms uniquement, jamais les valeurs) ---
+missing=""
+for name in APP_SECRET DATABASE_URL CORS_ALLOW_ORIGIN DEFAULT_URI; do
+    eval "value=\${$name:-}"
+    if [ -z "$value" ]; then
+        missing="$missing $name"
+    fi
+done
+if [ -n "$missing" ]; then
+    echo "[start-api] AVERTISSEMENT : variables non définies :$missing"
+    echo "[start-api]   -> à renseigner dans les variables d'environnement du déploiement."
 fi
 
-mkdir -p var/cache var/log var/share
+# Les clés JWT peuvent être fournies soit par un chemin, soit par le contenu PEM.
+for name in JWT_SECRET_KEY JWT_PUBLIC_KEY; do
+    eval "value=\${$name:-}"
+    if [ -z "$value" ]; then
+        echo "[start-api] AVERTISSEMENT : $name n'est pas défini (les routes JWT échoueront)."
+    elif [ "$(printf '%s' "$value" | cut -c1-10)" = "-----BEGIN" ]; then
+        echo "[start-api] $name fourni en contenu PEM."
+    elif [ ! -r "$value" ]; then
+        echo "[start-api] AVERTISSEMENT : $name pointe vers un fichier illisible ($value)."
+    fi
+done
 
+# --- Répertoires inscriptibles -------------------------------------
+# Render (ou un orchestrateur) peut lancer le conteneur avec un UID différent
+# de www-data : sans cache inscriptible, chaque requête finit en HTTP 500.
+mkdir -p var/cache var/log var/share
+chmod -R 0777 var 2>/dev/null || true
+
+# --- Cache Symfony --------------------------------------------------
+# memory_limit augmenté : la compilation du conteneur (API Platform) peut
+# dépasser la limite CLI par défaut (128 Mo).
 echo "[start-api] Reconstruction du cache Symfony..."
-if php bin/console cache:clear --no-warmup --no-interaction; then
-    php bin/console cache:warmup --no-interaction || true
+if php -d memory_limit=512M bin/console cache:clear --no-warmup --no-interaction; then
+    php -d memory_limit=512M bin/console cache:warmup --no-interaction || true
 else
     echo "[start-api] AVERTISSEMENT : cache Symfony non reconstruit — on continue."
 fi
@@ -33,7 +61,7 @@ fi
 # --- Attente de la base (max ~60 s) ---------------------------------
 attempt=1
 while [ "$attempt" -le 12 ]; do
-    if php bin/console doctrine:query:sql 'SELECT 1' --no-interaction >/dev/null 2>&1; then
+    if php -d memory_limit=512M bin/console doctrine:query:sql 'SELECT 1' --no-interaction >/dev/null 2>&1; then
         echo "[start-api] Base de données joignable (tentative ${attempt})."
         break
     fi
@@ -43,7 +71,7 @@ while [ "$attempt" -le 12 ]; do
 done
 
 echo "[start-api] Application des migrations (best effort)..."
-if php bin/console doctrine:migrations:migrate --no-interaction --allow-no-migration; then
+if php -d memory_limit=512M bin/console doctrine:migrations:migrate --no-interaction --allow-no-migration; then
     echo "[start-api] Migrations appliquées."
 else
     echo "[start-api] AVERTISSEMENT : migrations non appliquées (base indisponible ?) — on continue."
