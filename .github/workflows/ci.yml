@@ -114,6 +114,22 @@ jobs:
   docker:
     name: docker
     runs-on: ubuntu-latest
+
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_DB: greenhouse
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d greenhouse"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+
     steps:
       - uses: actions/checkout@v4
 
@@ -125,6 +141,19 @@ jobs:
           docker run --rm \
             -e APP_SECRET=ci-app-secret \
             -e JWT_PASSPHRASE=ci-jwt-passphrase \
+            -e DATABASE_URL='postgresql://postgres:postgres@127.0.0.1:5432/greenhouse?serverVersion=16&charset=utf8' \
+            -e DEFAULT_URI='http://localhost' \
+            -e CORS_ALLOW_ORIGIN='^https?://localhost$' \
+            smart-greenhouse-api:ci php bin/console about
+
+      # L'image est construite avec --no-dev. Un APP_ENV=dev mal configuré
+      # faisait charger MakerBundle (absent) et produisait un 500 sur toutes
+      # les routes. config/bundles.php ignore désormais ce bundle s'il manque.
+      - name: Démarrage avec APP_ENV=dev (dépendances de dev absentes)
+        run: |
+          docker run --rm \
+            -e APP_ENV=dev \
+            -e APP_SECRET=ci-app-secret \
             -e DATABASE_URL='postgresql://postgres:postgres@127.0.0.1:5432/greenhouse?serverVersion=16&charset=utf8' \
             -e DEFAULT_URI='http://localhost' \
             -e CORS_ALLOW_ORIGIN='^https?://localhost$' \
@@ -156,3 +185,35 @@ jobs:
 
           echo "GET /api -> $code"
           [ "$code" = "200" ]
+
+      # Test du VRAI point d'entrée de production : contrairement au test
+      # précédent (qui remplace la commande par php -S), celui-ci exécute
+      # start-api.sh comme Render : permissions var/, cache:warmup, attente de
+      # PostgreSQL, migrations, puis serveur. Une régression du démarrage
+      # n'apparaissait sinon qu'en production.
+      - name: Test du point d'entrée de production (start-api.sh)
+        run: |
+          set -e
+          cid=$(docker run -d --name sgh-entrypoint --network host \
+            -e PORT=8090 \
+            -e APP_ENV=prod \
+            -e APP_DEBUG=0 \
+            -e APP_SECRET=ci-app-secret \
+            -e DATABASE_URL='postgresql://postgres:postgres@127.0.0.1:5432/greenhouse?serverVersion=16&charset=utf8' \
+            -e DEFAULT_URI='http://localhost' \
+            -e CORS_ALLOW_ORIGIN='^https?://localhost$' \
+            smart-greenhouse-api:ci)
+          trap "docker logs sgh-entrypoint; docker rm -f sgh-entrypoint" EXIT
+
+          code=000
+          for i in $(seq 1 60); do
+            code=$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:8090/api || true)
+            [ "$code" = "200" ] && break
+            sleep 2
+          done
+          echo "GET /api -> $code"
+          [ "$code" = "200" ]
+
+          me=$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:8090/api/me || true)
+          echo "GET /api/me -> $me (401 attendu sans jeton)"
+          [ "$me" = "401" ]

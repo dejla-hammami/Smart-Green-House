@@ -269,10 +269,22 @@ Points d'attention :
 - `php -S` est un serveur de démonstration mono-processus. Pour une charge réelle,
   remplacer par FrankenPHP ou nginx + PHP-FPM.
 - Vérifier les logs Render au premier déploiement (`cache:clear`, migrations).
+  `start-api.sh` y écrit `[start-api] ...` : au démarrage, il liste **les noms**
+  des variables manquantes (jamais les valeurs) et signale les clés JWT fournies
+  en PEM ou illisibles.
 - Un **500 sur `/api`** est un bon indicateur : cette route ne consulte pas la base.
   Si elle échoue, c'est presque toujours une variable obligatoire absente
   (`APP_SECRET`, `DATABASE_URL`, `JWT_*`) ou un cache invalide — lire les logs du
   service, car `APP_DEBUG=0` masque le détail.
+- Un 500 sur **toutes** les URLs, `/` compris, signifie que le kernel ne démarre
+  pas (cache `var/` non inscriptible, `.env` absent, variable d'environnement
+  invalide) ; ce n'est pas un problème de route ni de base. L'image rend `var/`
+  inscriptible par n'importe quel UID (`chmod 0777`) pour couvrir le cas où
+  l'orchestrateur ne réutilise pas l'utilisateur `www-data`.
+- L'image est construite avec `composer install --no-dev` : `APP_ENV=dev` y est
+  déconseillé. `config/bundles.php` ignore désormais `MakerBundle` s'il est absent
+  (sinon la classe manquante faisait échouer le kernel → 500 sur toutes les
+  routes). Conserver `APP_ENV=prod`.
 - Le service Render doit suivre la branche corrigée (`develop` ou `main`), avec le
   `Dockerfile` de la racine. Un push sur cette branche déclenche le redéploiement.
 

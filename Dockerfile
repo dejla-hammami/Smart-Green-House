@@ -55,13 +55,16 @@ COPY . .
 # prioritaires car Dotenv n'écrase pas les variables déjà définies.
 RUN cp .env.example .env
 
+# 0777 : si l'orchestrateur lance le conteneur avec un autre UID que
+# www-data, le cache doit rester inscriptible (sinon 500 sur chaque route).
 RUN COMPOSER_ALLOW_SUPERUSER=1 composer dump-autoload \
         --no-dev \
         --no-scripts \
         --optimize \
         --classmap-authoritative \
     && mkdir -p var/cache var/log var/share \
-    && chown -R www-data:www-data var
+    && chown -R www-data:www-data var \
+    && chmod -R 0777 var
 
 ENV APP_ENV=prod \
     APP_DEBUG=0 \
