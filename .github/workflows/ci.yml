@@ -146,6 +146,19 @@ jobs:
             -e CORS_ALLOW_ORIGIN='^https?://localhost$' \
             smart-greenhouse-api:ci php bin/console about
 
+      # L'image est construite avec --no-dev. Un APP_ENV=dev mal configuré
+      # faisait charger MakerBundle (absent) et produisait un 500 sur toutes
+      # les routes. config/bundles.php ignore désormais ce bundle s'il manque.
+      - name: Démarrage avec APP_ENV=dev (dépendances de dev absentes)
+        run: |
+          docker run --rm \
+            -e APP_ENV=dev \
+            -e APP_SECRET=ci-app-secret \
+            -e DATABASE_URL='postgresql://postgres:postgres@127.0.0.1:5432/greenhouse?serverVersion=16&charset=utf8' \
+            -e DEFAULT_URI='http://localhost' \
+            -e CORS_ALLOW_ORIGIN='^https?://localhost$' \
+            smart-greenhouse-api:ci php bin/console about
+
       # Test HTTP réel : démarre le serveur intégré avec le routeur de
       # production et vérifie que /api répond. Sans cela, une régression du
       # routeur (ex. SCRIPT_FILENAME) n'était détectée qu'après déploiement.

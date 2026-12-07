@@ -17,6 +17,15 @@ PORT="${PORT:-8000}"
 
 echo "[start-api] Démarrage de l'API (env=${APP_ENV:-non-defini}, port=${PORT})"
 
+# L'image est installée avec `composer install --no-dev` : en mode dev, des
+# bundles de développement (MakerBundle) sont absents. Les bundles optionnels
+# sont protégés dans config/bundles.php, mais APP_ENV=prod reste la valeur
+# attendue en production.
+if [ "${APP_ENV:-}" != "prod" ]; then
+    echo "[start-api] AVERTISSEMENT : APP_ENV=${APP_ENV:-non-defini} (attendu : prod)."
+    echo "[start-api]   -> définir APP_ENV=prod dans les variables du déploiement."
+fi
+
 # --- Diagnostic des variables (noms uniquement, jamais les valeurs) ---
 missing=""
 for name in APP_SECRET DATABASE_URL CORS_ALLOW_ORIGIN DEFAULT_URI; do
