@@ -269,6 +269,12 @@ Points d'attention :
 - `php -S` est un serveur de démonstration mono-processus. Pour une charge réelle,
   remplacer par FrankenPHP ou nginx + PHP-FPM.
 - Vérifier les logs Render au premier déploiement (`cache:clear`, migrations).
+- Un **500 sur `/api`** est un bon indicateur : cette route ne consulte pas la base.
+  Si elle échoue, c'est presque toujours une variable obligatoire absente
+  (`APP_SECRET`, `DATABASE_URL`, `JWT_*`) ou un cache invalide — lire les logs du
+  service, car `APP_DEBUG=0` masque le détail.
+- Le service Render doit suivre la branche corrigée (`develop` ou `main`), avec le
+  `Dockerfile` de la racine. Un push sur cette branche déclenche le redéploiement.
 
 ---
 
@@ -388,5 +394,6 @@ L'API est néanmoins prête et son contrat est vérifié (voir
 - Le dépôt mélange l'API et plusieurs copies Flutter ; une réorganisation
   (API à la racine, mobile dans `mobile/`) reste à faire.
 - Les tests fonctionnels dépendent de PostgreSQL (pas de SQLite).
-- Aucune vérification du déploiement Render réel n'a pu être faite depuis
-  l'environnement d'audit (pas d'accès aux logs Render).
+- Le déploiement Render a été interrogé (HTTP) mais pas via son tableau de bord :
+  en l'absence d'accès aux logs et aux variables, un 500 persistant ne peut pas être
+  diagnostiqué plus finement depuis l'environnement d'audit.
