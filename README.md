@@ -311,6 +311,13 @@ Points d'attention :
 Ces routes sont fournies par `src/Controller/HomeController.php` et couvertes par
 `tests/Functional/HomeControllerTest.php`.
 
+La page Swagger UI s'appuie sur des assets statiques servis depuis
+`/public/bundles/apiplatform/…`. Ce dossier est **ignoré par Git** : il est généré
+au build de l'image Docker par `php bin/console assets:install public`. Sans cette
+étape, `/api/docs` répondait 200 mais restait blanche (404 sur
+`/bundles/apiplatform/swagger-ui/swagger-ui.css`). La CI vérifie désormais que ces
+assets répondent 200.
+
 ### Static site Render (frontend Flutter web)
 
 Le dépôt contient aussi une application **Flutter** (racine : `lib/`, `web/`). Elle est

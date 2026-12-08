@@ -217,3 +217,15 @@ jobs:
           me=$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:8090/api/me || true)
           echo "GET /api/me -> $me (401 attendu sans jeton)"
           [ "$me" = "401" ]
+
+          # Les assets des bundles (Swagger UI) sont copiés par
+          # `assets:install` dans le Dockerfile : /public/bundles/ est ignoré
+          # par Git. Sans ce contrôle, une image sans assets servait
+          # /api/docs sans CSS/JS (page blanche).
+          docs=$(curl -s -o /dev/null -w '%{http_code}' -H 'Accept: text/html' http://127.0.0.1:8090/api/docs || true)
+          echo "GET /api/docs -> $docs"
+          [ "$docs" = "200" ]
+
+          css=$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:8090/bundles/apiplatform/swagger-ui/swagger-ui.css || true)
+          echo "GET swagger-ui.css -> $css"
+          [ "$css" = "200" ]
