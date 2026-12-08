@@ -28,15 +28,26 @@ fi
 
 # --- Diagnostic des variables (noms uniquement, jamais les valeurs) ---
 missing=""
-for name in APP_SECRET DATABASE_URL CORS_ALLOW_ORIGIN DEFAULT_URI; do
+for name in APP_SECRET DATABASE_URL; do
     eval "value=\${$name:-}"
     if [ -z "$value" ]; then
         missing="$missing $name"
     fi
 done
 if [ -n "$missing" ]; then
-    echo "[start-api] AVERTISSEMENT : variables non définies :$missing"
+    echo "[start-api] AVERTISSEMENT : variables obligatoires non définies :$missing"
     echo "[start-api]   -> à renseigner dans les variables d'environnement du déploiement."
+fi
+
+# Variables facultatives : un défaut non secret est appliqué par la config.
+for name in CORS_ALLOW_ORIGIN DEFAULT_URI; do
+    eval "value=\${$name:-}"
+    if [ -z "$value" ]; then
+        echo "[start-api] $name non défini : valeur par défaut utilisée."
+    fi
+done
+if [ -z "${CORS_ALLOW_ORIGIN:-}" ] && [ -n "${CORS_ALLOWED_ORIGINS:-}" ]; then
+    echo "[start-api] AVERTISSEMENT : CORS_ALLOWED_ORIGINS est défini mais la variable attendue est CORS_ALLOW_ORIGIN ; renommez-la."
 fi
 
 # Les clés JWT peuvent être fournies soit par un chemin, soit par le contenu PEM.
@@ -44,10 +55,17 @@ for name in JWT_SECRET_KEY JWT_PUBLIC_KEY; do
     eval "value=\${$name:-}"
     if [ -z "$value" ]; then
         echo "[start-api] AVERTISSEMENT : $name n'est pas défini (les routes JWT échoueront)."
-    elif [ "$(printf '%s' "$value" | cut -c1-10)" = "-----BEGIN" ]; then
-        echo "[start-api] $name fourni en contenu PEM."
-    elif [ ! -r "$value" ]; then
-        echo "[start-api] AVERTISSEMENT : $name pointe vers un fichier illisible ($value)."
+    else
+        case "$value" in
+            "-----BEGIN"*)
+                echo "[start-api] $name fourni en contenu PEM."
+                ;;
+            *)
+                if [ ! -r "$value" ]; then
+                    echo "[start-api] AVERTISSEMENT : $name ne correspond ni à un contenu PEM ni à un fichier lisible."
+                fi
+                ;;
+        esac
     fi
 done
 

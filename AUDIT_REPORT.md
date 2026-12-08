@@ -383,12 +383,52 @@ utilise un autre UID, système de fichiers en lecture seule) ou d'une variable
 fournie par Render qui casse la compilation. Le durcissement `chmod 0777 var` et le
 diagnostic des variables au démarrage (`start-api.sh`) visent le premier cas.
 
-**Cause la plus probable du 500 global** : `APP_ENV=dev` sur le service Render.
-L'image est construite avec `composer install --no-dev`, donc
+**Cause exacte du 500 global (confirmée par les logs Render)** :
+
+```
+[critical] Uncaught PHP Exception Symfony\Component\Config\Exception\LoaderLoadException:
+"Invalid platform version "" specified. The platform version has to be specified in the format:
+"<major_version>.<minor_version>.<patch_version>" in . (which is being imported from
+"/app/config/routes/api_platform.yaml")"
+```
+
+Le service Render fournit une `DATABASE_URL` **sans** `?serverVersion=...` et sans
+`?charset=...`. Doctrine DBAL 4 n'auto-détecte plus la version du serveur :
+`DoctrineBundle\ConnectionFactory` construit alors un `StaticServerVersionProvider('')`
+(voir `vendor/doctrine/doctrine-bundle/src/ConnectionFactory.php`, ligne 131), et
+`AbstractPostgreSQLDriver::getDatabasePlatform()` rejette la chaîne vide. L'exception
+est levée pendant le chargement des routes API Platform, donc **le kernel ne démarre
+pas** : toutes les URLs, `/` compris, répondent 500. Le même défaut explique les 12
+échecs « Base non joignable » et l'échec de `cache:clear` dans les logs.
+
+Reproduction locale exacte (PostgreSQL injoignable, URL sans `serverVersion`) :
+
+```
+Invalid platform version "" specified. The platform version has to be specified in
+the format: "<major_version>.<minor_version>.<patch_version>".
+```
+
+Correctif appliqué :
+
+- `config/packages/doctrine.yaml` définit `server_version` par défaut (paramètre
+  `database_server_version`, surchargeable par `DATABASE_SERVER_VERSION`) ;
+- `config/packages/nelmio_cors.yaml` et `config/packages/routing.yaml` utilisent des
+  valeurs par défaut non secrètes pour `CORS_ALLOW_ORIGIN` et `DEFAULT_URI` : le
+  service Render définit `CORS_ALLOWED_ORIGINS` (nom incorrect) et omet `DEFAULT_URI`,
+  ce qui aurait provoqué un second 500 après le premier correctif ;
+- `start-api.sh` détecte correctement une clé JWT multiligne fournie en PEM (l'ancien
+  test `cut` produisait un faux avertissement « fichier illisible »).
+
+Vérification locale en conditions « image Render » (aucun `.env`, DB injoignable,
+`DATABASE_URL` sans `serverVersion`, `CORS_ALLOW_ORIGIN`/`DEFAULT_URI` absents) :
+`/` → 404, `/api` → **200**, `/api/me` → **401**, `/api/docs.jsonopenapi` → **200**.
+
+Deuxième cause probable du 500 global (avant ce diagnostic) : `APP_ENV=dev` sur le
+service Render. L'image est construite avec `composer install --no-dev`, donc
 `symfony/maker-bundle` (dépendance de développement) est absent. En mode `dev`,
 `config/bundles.php` chargeait malgré tout `MakerBundle` : la classe introuvable
 faisait échouer le démarrage du kernel, donc **toutes** les routes (y compris `/`)
-répondaient 500. C'est exactement le symptôme observé. Deux corrections :
+répondaient 500. Deux corrections :
 
 - `config/bundles.php` n'enregistre `MakerBundle` que si la classe existe
   (`class_exists`), donc l'image sans dépendances de dev démarre même si
@@ -410,9 +450,10 @@ pour vérifier ce cas. Il reste recommandé de définir `APP_ENV=prod` sur Rende
 - Les tests fonctionnels dépendent de PostgreSQL (pas de SQLite).
 - Docker n'a pas pu être construit localement ; l'image est en revanche construite et
   testée (dont un `GET /api` réel) dans la CI GitHub.
-- Le déploiement Render répond toujours en 500 sur `/api` : la branche et le routeur
-  sont corrigés, mais les variables d'environnement et les logs du service n'ont pas
-  pu être inspectés (pas d'accès authentifié au tableau de bord).
+- Le déploiement Render répondait encore en 500 lors du diagnostic : la cause exacte
+  (`Invalid platform version ""`, `DATABASE_URL` sans `serverVersion`) est confirmée
+  par les logs Render et corrigée dans le code ; le correctif reste à déployer sur
+  la branche suivie par le service (`develop`).
 
 ---
 

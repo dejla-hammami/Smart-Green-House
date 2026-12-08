@@ -117,7 +117,8 @@ cp .env.example .env
 | `APP_DEBUG` | Debug | `1` en dev, `0` en prod |
 | `APP_SECRET` | Secret Symfony | valeur aléatoire, **obligatoire en prod** |
 | `DEFAULT_URI` | URL publique | `https://smartgreenhouse-v98g.onrender.com` |
-| `DATABASE_URL` | Connexion PostgreSQL | doit inclure `serverVersion` |
+| `DATABASE_URL` | Connexion PostgreSQL | `?serverVersion=...&charset=utf8` recommandé |
+| `DATABASE_SERVER_VERSION` | Version PostgreSQL de secours | facultatif, `16` par défaut (DBAL 4 l'exige) |
 | `JWT_SECRET_KEY` | Clé privée | chemin de fichier **ou** contenu PEM |
 | `JWT_PUBLIC_KEY` | Clé publique | chemin de fichier **ou** contenu PEM |
 | `JWT_PASSPHRASE` | Passphrase des clés | vide si clés non chiffrées |
@@ -275,12 +276,19 @@ Points d'attention :
 - Un **500 sur `/api`** est un bon indicateur : cette route ne consulte pas la base.
   Si elle échoue, c'est presque toujours une variable obligatoire absente
   (`APP_SECRET`, `DATABASE_URL`, `JWT_*`) ou un cache invalide — lire les logs du
-  service, car `APP_DEBUG=0` masque le détail.
+  service, car `APP_DEBUG=0` masque le détail. Une cause vérifiée sur Render :
+  `Invalid platform version ""` quand `DATABASE_URL` ne contient pas
+  `?serverVersion=...` (DBAL 4 exige une version explicite). Le code fournit
+  désormais un défaut (`DATABASE_SERVER_VERSION`, sinon 16).
 - Un 500 sur **toutes** les URLs, `/` compris, signifie que le kernel ne démarre
   pas (cache `var/` non inscriptible, `.env` absent, variable d'environnement
   invalide) ; ce n'est pas un problème de route ni de base. L'image rend `var/`
   inscriptible par n'importe quel UID (`chmod 0777`) pour couvrir le cas où
   l'orchestrateur ne réutilise pas l'utilisateur `www-data`.
+- Vérifier le **nom exact** des variables : l'application attend
+  `CORS_ALLOW_ORIGIN` (pas `CORS_ALLOWED_ORIGINS`) et `DEFAULT_URI`. Le code tolère
+  leur absence grâce à des défauts non secrets, mais la valeur Render doit être
+  corrigée pour autoriser réellement le frontend.
 - L'image est construite avec `composer install --no-dev` : `APP_ENV=dev` y est
   déconseillé. `config/bundles.php` ignore désormais `MakerBundle` s'il est absent
   (sinon la classe manquante faisait échouer le kernel → 500 sur toutes les

@@ -7,6 +7,12 @@
 # Put parameters here that don't need to change on each machine where the app is deployed
 # https://symfony.com/doc/current/best_practices.html#use-parameters-for-application-configuration
 parameters:
+    # Valeurs par défaut non secrètes, utilisées quand le déploiement ne
+    # fournit pas la variable correspondante (Render n'a pas de fichier .env).
+    # Chacune reste surchargeable par la variable d'environnement indiquée.
+    database_server_version: '16'
+    cors_allow_origin_default: '^https?://(localhost|127\.0\.0\.1)(:[0-9]+)?$'
+    router_default_uri: 'http://localhost'
 
 services:
     app.event.jwt_user_listener:
