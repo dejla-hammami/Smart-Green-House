@@ -751,4 +751,49 @@ Static site : ajout d'une règle Render **Rewrite** `/* → /index.html` (statut
 pour les chemins profonds. Vérifié : `/` 200, `/dashboard` 200, `/login` 200,
 `/main.dart.js` 200, `/flutter_bootstrap.js` 200.
 
-État final : `develop` = `31b0ea9` (API et static site **Live**), CI verte.
+État final (à ce stade) : `develop` = `31b0ea9` (API et static site **Live**), CI verte.
+
+### 11.10 Swagger UI blanche : assets `/public/bundles` absents de l'image
+
+Constat : `GET /api/docs` répondait **200** avec le bon HTML (`Content-Type:
+text/html`, ~59 Ko) mais la page restait blanche. Les assets référencés par le HTML
+renvoyaient **404** :
+
+```text
+GET /bundles/apiplatform/swagger-ui/swagger-ui.css        -> 404
+GET /bundles/apiplatform/swagger-ui/swagger-ui-bundle.js  -> 404
+GET /bundles/apiplatform/style.css                        -> 404
+```
+
+Cause : `/public/bundles/` est listé dans `.gitignore`. Les fichiers étaient donc
+présents en local (générés par `assets:install`) mais absents du clone Render, et le
+`Dockerfile` ne les régénérait pas.
+
+Correctif (commit `7e8c330` sur `develop`) :
+
+- `Dockerfile` : ajout de
+  `APP_ENV=prod APP_SECRET=build-only php bin/console assets:install public`
+  après `composer dump-autoload`, puis `chown www-data public/bundles`.
+  `build-only` est un placeholder de compilation, non persisté dans l'image ;
+  Render fournit le vrai `APP_SECRET` au runtime.
+- `.github/workflows/ci.yml` : le test du point d'entrée de production vérifie
+  désormais `GET /api/docs` (200) et
+  `GET /bundles/apiplatform/swagger-ui/swagger-ui.css` (200).
+
+Vérifications :
+
+| Test | Résultat |
+|---|---|
+| Build Docker local (`docker build`) | **OK**, `assets:install` exécuté |
+| `/api/docs` dans l'image locale | **200** `text/html` |
+| `swagger-ui.css` / `-bundle.js` dans l'image locale | **200** |
+| CI `develop` `7e8c330` (dont job Docker) | **success** |
+| `/api/docs` Render après déploiement | **200** `text/html` |
+| `/bundles/apiplatform/swagger-ui/swagger-ui.css` Render | **200** |
+| `/bundles/apiplatform/swagger-ui/swagger-ui-bundle.js` Render | **200** |
+| `/bundles/apiplatform/style.css` Render | **200** |
+| Navigateur : Swagger UI | OAS 3.2 chargé, opérations listées, titre `Smart Greenhouse API - API Platform` |
+| `GET /` Render | **302** → `/api/docs` |
+
+État final : `develop` = `7e8c330`, API **Live** avec Swagger UI fonctionnelle,
+CI verte.
