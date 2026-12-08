@@ -125,6 +125,7 @@ d'environnement, clés JWT, migrations, tests, CI, déploiement Render, référe
 
 - `public/router.php`
 - `.dockerignore`
+- `scripts/build-frontend.sh` (build Flutter web du static site)
 - `AUDIT_REPORT.md`
 
 ### Réécrits / modifiés
@@ -667,3 +668,52 @@ Le fix du routeur et le test HTTP ont ensuite été mergés dans `main` (`bdf131
 Le redéploiement Render a bien été déclenché par ces push (l'OpenAPI a changé d'état),
 ce qui confirme que le service suit une branche corrigée. Il reste à vérifier dans le
 tableau de bord la branche exacte, les variables et les logs de démarrage.
+
+### 11.8 Static site Render (Flutter web)
+
+Le service **Static Site** `srv-dc8qvqvlot8c738iuik0`
+(`https://smart-green-house-apey.onrender.com`, branche `develop`) n'avait **jamais**
+réussi un déploiement, indépendamment des erreurs 500 de l'API.
+
+Preuve : dès le premier déploiement (`455853b`, 3 décembre) et sur les 11 suivants,
+le build échouait avec :
+
+```text
+==> Running build command 'bash scripts/build-frontend.sh'...
+bash: scripts/build-frontend.sh: No such file or directory
+==> Build failed        (Exited with status 127)
+```
+
+Deux réglages Render étaient incompatibles avec le dépôt :
+
+| Réglage | Ancienne valeur | Constat |
+|---|---|---|
+| Build Command | `bash scripts/build-frontend.sh` | fichier absent de **toutes** les branches (`git log --all -- scripts` vide) |
+| Publish Directory | `frontend/build/web` | aucun dossier `frontend/` n'a jamais existé |
+
+Correction appliquée :
+
+- ajout de `scripts/build-frontend.sh` (commit `b84b4ac` sur `develop`) : installe
+  Flutter `3.50.2` (Dart 3.14.2, compatible avec `pubspec.lock` qui exige Flutter
+  ≥ 3.47 / Dart ≥ 3.14), puis `flutter pub get` et `flutter build web --release` ;
+- Render : Publish Directory → `build/web` ; ajout de `SKIP_INSTALL_DEPS=true` ;
+- Build Command inchangée (`bash scripts/build-frontend.sh`).
+
+Le build complet (téléchargement du SDK ~1,45 Go inclus) prend quelques minutes ; le
+timeout Render des build commands est de 120 minutes.
+
+**Résultat vérifié** (8 décembre) :
+
+- déploiement `b84b4ac` : `Deploy succeeded` en 2 min 20 s, logs `✓ Built build/web`,
+  puis `==> Your site is live 🎉` ; un second déploiement (ajout de
+  `SKIP_INSTALL_DEPS=true`) réussit en 58 s grâce au cache de build ;
+- `https://smart-green-house-apey.onrender.com/` → **200** (2 114 o),
+  `/flutter_bootstrap.js` → 200, `/main.dart.js` → 200 (2 548 737 o),
+  `/manifest.json` → 200, `/version.json` → 200 ;
+- l'index publié contient `<base href="/">` et charge `flutter_bootstrap.js` ;
+- dans le navigateur, la vue Flutter s'initialise (`document.title` =
+  `Smart Greenhouse`, aucune erreur console) ;
+- l'API n'est pas affectée par ce push : `/api` 200, `/api/me` 401,
+  `/api/docs.jsonopenapi` 200 ; CI `develop` `b84b4ac` verte.
+
+
