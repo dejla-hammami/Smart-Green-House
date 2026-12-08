@@ -57,13 +57,20 @@ RUN cp .env.example .env
 
 # 0777 : si l'orchestrateur lance le conteneur avec un autre UID que
 # www-data, le cache doit rester inscriptible (sinon 500 sur chaque route).
+#
+# assets:install : /public/bundles/ est ignoré par Git. Sans cette commande,
+# la page /api/docs (Swagger UI) est servie sans CSS/JS et reste blanche
+# (404 sur /bundles/apiplatform/swagger-ui/*). APP_SECRET=build-only est un
+# simple placeholder de compilation : il n'est pas persisté dans l'image et
+# Render fournit le vrai secret au runtime.
 RUN COMPOSER_ALLOW_SUPERUSER=1 composer dump-autoload \
         --no-dev \
         --no-scripts \
         --optimize \
         --classmap-authoritative \
+    && APP_ENV=prod APP_SECRET=build-only php bin/console assets:install public --no-interaction \
     && mkdir -p var/cache var/log var/share \
-    && chown -R www-data:www-data var \
+    && chown -R www-data:www-data var public/bundles \
     && chmod -R 0777 var
 
 ENV APP_ENV=prod \
