@@ -296,6 +296,30 @@ Points d'attention :
 - Le service Render doit suivre la branche corrigée (`develop` ou `main`), avec le
   `Dockerfile` de la racine. Un push sur cette branche déclenche le redéploiement.
 
+### Static site Render (frontend Flutter web)
+
+Le dépôt contient aussi une application **Flutter** (racine : `lib/`, `web/`). Elle est
+publiée par un service **Static Site** Render distinct de l'API :
+
+| Paramètre | Valeur |
+|---|---|
+| Branche | `develop` |
+| Build Command | `bash scripts/build-frontend.sh` |
+| Publish Directory | `build/web` |
+| Variable | `SKIP_INSTALL_DEPS=true` (installation gérée par le script) |
+
+`scripts/build-frontend.sh` installe Flutter (version `FLUTTER_VERSION`, défaut
+`3.50.2`, compatible avec le `pubspec.lock` qui exige Flutter ≥ 3.47 / Dart ≥ 3.14),
+puis exécute `flutter pub get` et `flutter build web --release` (sortie `build/web`).
+
+> **Pourquoi le static site échouait auparavant** : la configuration Render pointait
+> vers `scripts/build-frontend.sh` et `frontend/build/web`, deux chemins absents du
+> dépôt (aucun commit ne les a jamais contenus). Tous les déploiements échouaient donc
+> avec `bash: scripts/build-frontend.sh: No such file or directory` (exit 127), depuis
+> le tout premier déploiement. Corriger ces deux réglages est indispensable ; publier
+> `web/` tel quel ne fonctionne pas, car ce dossier ne contient que la coquille HTML
+> Flutter (`flutter_bootstrap.js` et `main.dart.js` sont générés par le build).
+
 ---
 
 ## Référence API
