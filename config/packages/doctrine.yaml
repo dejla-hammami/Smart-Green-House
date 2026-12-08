@@ -2,9 +2,11 @@ doctrine:
     dbal:
         url: '%env(resolve:DATABASE_URL)%'
 
-        # IMPORTANT: You MUST configure your server version,
-        # either here or in the DATABASE_URL env var (see .env file)
-        #server_version: '16'
+        # DBAL 4 n'auto-détecte plus la version du serveur : sans cette valeur,
+        # toute requête échoue en 500 ("Invalid platform version"). Render
+        # fournit une DATABASE_URL sans ?serverVersion=..., d'où la valeur par
+        # défaut, surchargeable par DATABASE_SERVER_VERSION (ex. 18).
+        server_version: '%env(default:database_server_version:DATABASE_SERVER_VERSION)%'
 
         profiling_collect_backtrace: '%kernel.debug%'
         use_savepoints: true
