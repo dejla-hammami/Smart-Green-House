@@ -8,6 +8,7 @@ FLUTTER_VERSION="${FLUTTER_VERSION:-3.50.2}"
 FLUTTER_HOME="${FLUTTER_HOME:-$HOME/flutter-${FLUTTER_VERSION}}"
 ARCHIVE="/tmp/flutter_linux_${FLUTTER_VERSION}-stable.tar.xz"
 URL="https://storage.googleapis.com/flutter_infra_release/releases/stable/linux/flutter_linux_${FLUTTER_VERSION}-stable.tar.xz"
+API_BASE_URL="${API_BASE_URL:-https://smartgreenhouse-v98g.onrender.com}"
 
 if [ ! -x "$FLUTTER_HOME/bin/flutter" ]; then
   echo "[build-frontend] Installation de Flutter ${FLUTTER_VERSION} dans ${FLUTTER_HOME}..."
@@ -28,7 +29,8 @@ flutter --version
 flutter config --no-analytics --enable-web >/dev/null
 
 flutter pub get
-flutter build web --release --base-href /
+flutter build web --release --base-href / \
+  --dart-define=API_BASE_URL="$API_BASE_URL"
 
 echo "[build-frontend] Build terminé."
 ls -la build/web
