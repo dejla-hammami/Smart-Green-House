@@ -296,6 +296,21 @@ Points d'attention :
 - Le service Render doit suivre la branche corrigée (`develop` ou `main`), avec le
   `Dockerfile` de la racine. Un push sur cette branche déclenche le redéploiement.
 
+### Points d'entrée HTTP
+
+| Chemin | Réponse |
+|---|---|
+| `/` | **302** → `/api/docs` (évite le 404 à la racine) |
+| `/health` | **200** JSON `{"status":"ok", ...}` (sonde sans accès base) |
+| `/api` | 200 (entrypoint API Platform) |
+| `/api/docs` | Swagger UI |
+| `/api/docs.jsonopenapi` | OpenAPI JSON |
+| `/api/me` | 401 sans JWT |
+| `/auth/login` | POST uniquement (GET → 405) |
+
+Ces routes sont fournies par `src/Controller/HomeController.php` et couvertes par
+`tests/Functional/HomeControllerTest.php`.
+
 ### Static site Render (frontend Flutter web)
 
 Le dépôt contient aussi une application **Flutter** (racine : `lib/`, `web/`). Elle est
@@ -319,6 +334,12 @@ puis exécute `flutter pub get` et `flutter build web --release` (sortie `build/
 > le tout premier déploiement. Corriger ces deux réglages est indispensable ; publier
 > `web/` tel quel ne fonctionne pas, car ce dossier ne contient que la coquille HTML
 > Flutter (`flutter_bootstrap.js` et `main.dart.js` sont générés par le build).
+
+Une règle Render **Rewrite** `/* → /index.html` (action Rewrite, statut 200) a été
+ajoutée : les chemins profonds (`/dashboard`, `/login`, …) servent l'application au
+lieu d'un 404, tandis que les fichiers réels (`/main.dart.js`, `/flutter_bootstrap.js`,
+icônes) restent servis normalement (Render ne réécrit pas un chemin où un fichier
+existe).
 
 ---
 

@@ -126,6 +126,8 @@ d'environnement, clés JWT, migrations, tests, CI, déploiement Render, référe
 - `public/router.php`
 - `.dockerignore`
 - `scripts/build-frontend.sh` (build Flutter web du static site)
+- `src/Controller/HomeController.php` (redirection `/` et sonde `/health`)
+- `tests/Functional/HomeControllerTest.php`
 - `AUDIT_REPORT.md`
 
 ### Réécrits / modifiés
@@ -716,4 +718,37 @@ timeout Render des build commands est de 120 minutes.
 - l'API n'est pas affectée par ce push : `/api` 200, `/api/me` 401,
   `/api/docs.jsonopenapi` 200 ; CI `develop` `b84b4ac` verte.
 
+### 11.9 Racine de l'API (404) et sonde `/health`
 
+Constat : `GET https://smartgreenhouse-v98g.onrender.com/` renvoyait la page Symfony
+« An Error Occurred: Not Found » (404), car aucune route n'était définie pour `/`.
+L'API restait joignable sur `/api` (200) et la documentation sur `/api/docs` (200).
+
+Correctif (commit `31b0ea9`, branche `develop`) :
+
+- `src/Controller/HomeController.php` :
+  - `GET /` → redirection **302** vers la route `api_doc` (`/api/docs`) ;
+  - `GET /health` → **200** `application/json` avec
+    `{"status":"ok","service":"Smart Greenhouse API","api":"/api","docs":"/api/docs"}`,
+    sans accès à la base de données.
+- `tests/Functional/HomeControllerTest.php` : 2 tests (redirection + health),
+  10 assertions.
+
+Vérifications :
+
+| Test | Résultat |
+|---|---|
+| PHPUnit ciblé local (`HomeControllerTest`) | 2 tests, 10 assertions, **OK** |
+| Suite locale complète | 16 tests, 46 assertions, 6 erreurs (auth PostgreSQL locale, préexistantes) |
+| CI `develop` `31b0ea9` | **success** |
+| `GET /` Render | **302**, `location: /api/docs` |
+| `GET /` en suivant la redirection | **200** (Swagger UI, ~46 Ko) |
+| `GET /health` Render | **200** JSON |
+| `/api`, `/api/docs`, `/api/docs.jsonopenapi` | 200 |
+| `/api/me` | 401 (JWT absent, attendu) |
+
+Static site : ajout d'une règle Render **Rewrite** `/* → /index.html` (statut 200)
+pour les chemins profonds. Vérifié : `/` 200, `/dashboard` 200, `/login` 200,
+`/main.dart.js` 200, `/flutter_bootstrap.js` 200.
+
+État final : `develop` = `31b0ea9` (API et static site **Live**), CI verte.
