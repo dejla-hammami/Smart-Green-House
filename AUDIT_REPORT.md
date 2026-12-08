@@ -450,10 +450,14 @@ pour vérifier ce cas. Il reste recommandé de définir `APP_ENV=prod` sur Rende
 - Les tests fonctionnels dépendent de PostgreSQL (pas de SQLite).
 - Docker n'a pas pu être construit localement ; l'image est en revanche construite et
   testée (dont un `GET /api` réel) dans la CI GitHub.
-- Le déploiement Render répondait encore en 500 lors du diagnostic : la cause exacte
-  (`Invalid platform version ""`, `DATABASE_URL` sans `serverVersion`) est confirmée
-  par les logs Render et corrigée dans le code ; le correctif reste à déployer sur
-  la branche suivie par le service (`develop`).
+- Le déploiement Render a été corrigé et vérifié : cause exacte
+  (`Invalid platform version ""`, `DATABASE_URL` sans `serverVersion`) confirmée par
+  les logs, correctif déployé depuis `develop` (commit `c638375`). Au redémarrage :
+  base joignable, **9 migrations appliquées**, cache reconstruit, clés JWT PEM
+  reconnues. Sondes publiques : `/api` → 200, `/api/me` → 401,
+  `/api/docs.jsonopenapi` → 200, `/` → 404. CORS : l'origine
+  `https://smart-green-house-apey.onrender.com` reçoit
+  `Access-Control-Allow-Origin`, une origine inconnue non.
 
 ---
 
