@@ -50,8 +50,8 @@ Smart Greenhouse est une application de supervision de serre connectée composé
 |---|---|
 | Dépôt | `dejla-hammami/Smart-Green-House` |
 | Branche de travail | `develop` |
-| Commit `develop` | `906a430` — frontend + docs (poussé et déployé) |
-| Commit `main` | `a510d15` — merge de `develop` |
+| Commit `develop` | `dce2723` (docs finales) ; code frontend `304ecc4`/`906a430` |
+| Commit `main` | `ea26caf` — merge de `develop` |
 | `prod` / `preprod` | `455853b` (ancien état, non déployé) |
 | Commits accessibles depuis `develop` | 45 |
 | API de production | <https://smartgreenhouse-v98g.onrender.com> |
@@ -404,7 +404,7 @@ Configuration Render du static site :
 | Type | Web Service, Docker, plan Free |
 | Service ID | `srv-dc8r9ml9el5s73d6qbdg` |
 | Branche | `develop` |
-| Dernier commit déployé | `906a430` |
+| Dernier commit de code déployé | `906a430` |
 | Statut | **Live** |
 | Health check | `/api` |
 | URL | <https://smartgreenhouse-v98g.onrender.com> |
@@ -416,7 +416,7 @@ Configuration Render du static site :
 | Type | Static Site, plan Free |
 | Service ID | `srv-dc8qvqvlot8c738iuik0` |
 | Branche | `develop` |
-| Dernier commit déployé | `906a430` |
+| Dernier commit de code déployé | `906a430` |
 | Statut | **Live** |
 | URL | <https://smart-green-house-apey.onrender.com> |
 
@@ -620,7 +620,7 @@ Résultat : **10 tests réussis**, `flutter analyze lib test` → `No issues fou
 | 11 | CI insuffisante | pas de test HTTP réel ni de démarrage | jobs Docker + `start-api.sh` + assets | `c00f1b6`, `7e8c330` |
 | 12 | Écrans de données statiques | maquettes sans appels API | écrans branchés, client API, tests frontend | `304ecc4` |
 
-**Merges vers `main` :** `9f657f7`, `9b3868d`, puis `a510d15` (frontend + docs). `main` contient désormais tout `develop`.
+**Merges vers `main` :** `9f657f7`, `9b3868d`, `a510d15` puis `ea26caf`. `main` contient désormais tout `develop`.
 
 ---
 
@@ -628,21 +628,24 @@ Résultat : **10 tests réussis**, `flutter analyze lib test` → `No issues fou
 
 ### 14.1 Dépôt
 
-- `develop` = `906a430`, 45 commits (frontend + docs).
-- `main` = `a510d15` : merge de `develop`, divergence résolue. `main` contient `4448624`, `304ecc4` et `906a430`.
+- `develop` = `dce2723` (docs ; code `906a430`), 46 commits.
+- `main` = `ea26caf` : merge de `develop`, divergence résolue. `main` contient `4448624`, `304ecc4`, `906a430` et `dce2723`.
 - `prod` = `preprod` = `455853b`, non déployés.
 - Branches secondaires présentes : `chore/nettoyage-depot`, `ci/fix-env-install`, `ci/tests-docker`, `fix/audit-api`, `mobile-app`.
+- Un commit de documentation postérieur à cette vérification peut exister ; il ne change ni le code ni le bundle déployé.
 
 ### 14.2 CI
 
 - `develop` run #36 (`906a430`) : **succès**.
 - `main` run #37 (`a510d15`) : **succès**.
+- `develop` run #38 (`dce2723`) : **succès**.
+- `main` run #39 (`ea26caf`) : **succès**.
 - 4 warnings de dépréciation Node.js 20.
 
 ### 14.3 Production
 
-- API : `906a430`, Live ; `/health` 200, `/api` 200, `/api/docs` 200, `/api/me` 401.
-- Static site : `906a430`, Live ; `/` 200, `/dashboard` 200, `/history` 200.
+- API : code `906a430`, Live ; `/health` 200, `/api` 200, `/api/docs` 200, `/api/me` 401.
+- Static site : bundle `906a430`, Live ; `/` 200, `/dashboard` 200, `/history` 200.
 - Tous les endpoints du § 2 répondent conforme.
 - Le parcours d'inscription/connexion/suppression fonctionne.
 - Le bundle déployé (2 928 197 octets) contient les appels API et les routes des écrans branchés.
@@ -697,7 +700,7 @@ Résultat : **10 tests réussis**, `flutter analyze lib test` → `No issues fou
 7. **Écrans branchés et déployés** (`304ecc4`, `a510d15`) : ajouter un test end-to-end navigateur.
 8. **Gérer la session frontend** : persistance sécurisée du jeton, déconnexion, rafraîchissement, garde de routes.
 9. **Ajouter un job CI Flutter** : `flutter analyze lib test`, `flutter test`, `flutter build web` (les tests existent désormais).
-10. **`main` alignée** (`a510d15`) : activer la protection de branches et aligner ou archiver `prod`/`preprod`.
+10. **`main` alignée** (`ea26caf`) : activer la protection de branches et aligner ou archiver `prod`/`preprod`.
 11. **Remplacer `php -S`** par FrankenPHP ou nginx + PHP-FPM pour la production.
 12. **Observabilité** : logs structurés, identifiants de requête, Sentry, supervision uptime, métriques PostgreSQL, alertes.
 13. **Index de base** : clés étrangères (`sensor_id`, `device_id`, `created_by_id`) et colonnes de tri (`measured_at`, `created_at`, `status`).
