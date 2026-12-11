@@ -846,10 +846,15 @@ Vérifications locales (Flutter 3.50.2 / Dart 3.14.2) :
 | `flutter analyze lib test` | **No issues found!** |
 | `flutter test` | **10 tests réussis** |
 | `flutter build web --release` | **réussi** (`build/web`, `main.dart.js` ~2,9 Mo) |
+| CI `develop` run #36 (`906a430`) | **success** |
+| CI `main` run #37 (`a510d15`) | **success** |
+| Static site `/`, `/dashboard`, `/history` | **200** |
+| Bundle déployé | 2 928 197 octets, contient `/api/devices`, `/history`, `regenerate-token` |
 
 Limites : jeton en mémoire (perte de session au rechargement), routes non gardées,
 filtrage et tri côté client, alertes dérivées sans endpoint dédié, état « lu » non
 persisté, `isActive` absent de `GET /api/devices`.
 
-État : commit `304ecc4` **local, non poussé** ; les copies `mobile/` et
-`ProjetProgMobile/` restent des maquettes statiques.
+État : commits `304ecc4` (code) et `906a430` (docs) poussés sur `develop`, puis
+mergés dans `main` par `a510d15` ; API et static site **Live**. Les copies `mobile/`
+et `ProjetProgMobile/` restent des maquettes statiques.

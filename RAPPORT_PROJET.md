@@ -2,11 +2,11 @@
 
 **Date du rapport :** 11 décembre 2026
 **Périmètre :** dépôt `dejla-hammami/Smart-Green-House`, API Symfony sur Render, frontend Flutter web sur Render, CI GitHub Actions.
-**Branche de référence :** `develop` — commit `4448624`
+**Branche de référence :** `develop` — commit `906a430`
 **Méthode :** lecture du dépôt, vérification de l'historique Git, consultation de la CI GitHub Actions, appels HTTP réels sur les deux services Render, test fonctionnel complet inscription → connexion → suppression.
 
 > Ce rapport ne contient aucun secret. Les valeurs sensibles n'ont pas été recopiées.
-> Aucun push, merge ou déploiement n'a été effectué pour produire ce document.
+> Les push, merge et déploiements décrits au § 14 ont été effectués après autorisation explicite.
 
 ---
 
@@ -22,7 +22,7 @@ Smart Greenhouse est une application de supervision de serre connectée composé
 - L'API est en ligne, la documentation Swagger s'affiche, l'authentification JWT fonctionne.
 - Le parcours réel **inscription → connexion → profil → suppression de compte** a été exécuté avec succès sur la production.
 - Le frontend web est déployé, les deep links (`/dashboard`) sont servis correctement, et le bundle contient bien les appels `/api/register` et `/auth/login`.
-- La CI GitHub Actions est verte sur `develop` (run #35) et sur `main` (run #34), avec 4 contrôles : Composer, lint PHP, PHPUnit + PostgreSQL, build et démarrage Docker.
+- La CI GitHub Actions est verte sur `develop` (run #36) et sur `main` (run #37), avec 4 contrôles : Composer, lint PHP, PHPUnit + PostgreSQL, build et démarrage Docker.
 
 **Points forts :**
 
@@ -35,10 +35,10 @@ Smart Greenhouse est une application de supervision de serre connectée composé
 
 1. **Secrets présents dans l'historique Git** : d'anciens fichiers `.env` ont été commités puis retirés du suivi. Les valeurs doivent être considérées comme compromises. La rotation est **en attente d'autorisation**.
 2. **Pas de limitation de débit** sur `/auth/login` et `/api/register` : bruteforce et création massive de comptes possibles.
-3. **Frontend récemment branché, pas encore publié** : les écrans (tableau de bord, serres, capteurs, historique, notifications) utilisent l'API ; le commit local `304ecc4` n'est pas encore poussé ni déployé. Limites restantes : jeton en mémoire, filtrage côté client, alertes dérivées.
+3. **Frontend branché et publié** : les écrans (tableau de bord, serres, capteurs, historique, notifications) utilisent l'API ; commits `304ecc4`/`906a430` poussés et déployés sur `develop`, puis mergés dans `main` (`a510d15`). Limites restantes : jeton en mémoire, filtrage côté client, alertes dérivées.
 4. **Serveur PHP intégré (`php -S`)** : mono-processus, adapté à une démo, pas à une charge réelle.
 5. **Santé non représentative** : `/health` et le healthcheck Docker interrogent `/api`, qui ne touche pas la base ; une panne PostgreSQL après démarrage n'est pas détectée.
-6. **Dette de structure** : trois copies de l'application Flutter, un APK de ~46 Mo versionné, pas de job CI Flutter, divergence `main`/`develop` (`main` ne contient pas `4448624` ni `304ecc4`).
+6. **Dette de structure** : trois copies de l'application Flutter, un APK de ~46 Mo versionné, pas de job CI Flutter ; divergence `main`/`develop` résolue par le merge `a510d15`.
 
 **Conclusion :** le projet est **prêt pour une démonstration ou un POC**, pas encore pour une production à trafic réel. Les actions P0 du § 16 doivent être traitées avant toute mise en production.
 
@@ -50,16 +50,16 @@ Smart Greenhouse est une application de supervision de serre connectée composé
 |---|---|
 | Dépôt | `dejla-hammami/Smart-Green-House` |
 | Branche de travail | `develop` |
-| Commit `develop` (local) | `304ecc4` — branchement des écrans (non poussé) ; distant : `4448624` |
-| Commit `main` | `9b3868d` — 8 déc. 2026 22:03 (+0100) |
+| Commit `develop` | `906a430` — frontend + docs (poussé et déployé) |
+| Commit `main` | `a510d15` — merge de `develop` |
 | `prod` / `preprod` | `455853b` (ancien état, non déployé) |
-| Commits accessibles depuis `develop` | 44 |
+| Commits accessibles depuis `develop` | 45 |
 | API de production | <https://smartgreenhouse-v98g.onrender.com> |
 | Frontend de production | <https://smart-green-house-apey.onrender.com> |
-| CI `develop` | run **#35**, succès, 2 min 06 s |
-| CI `main` | run **#34**, succès, 1 min 59 s |
-| Déploiement API | `4448624`, statut **Live**, 39,3 s |
-| Déploiement static site | `4448624`, statut **Live**, 54,9 s |
+| CI `develop` | run **#36**, succès |
+| CI `main` | run **#37**, succès |
+| Déploiement API | `906a430`, statut **Live** |
+| Déploiement static site | `906a430`, statut **Live** |
 
 **Vérifications réelles exécutées le 11/12/2026 :**
 
@@ -80,8 +80,9 @@ Smart Greenhouse est une application de supervision de serre connectée composé
 | `OPTIONS /api/register` (preflight CORS) | **200**, origine du static site autorisée |
 | `GET /` (static site) | **200** |
 | `GET /dashboard` (deep link) | **200** |
-| Bundle `main.dart.js` | 2 617 717 octets ; contient `/api/register`, `/auth/login` et l'URL Render |
+| Bundle `main.dart.js` | 2 928 197 octets ; contient `/api/devices`, `/history`, `regenerate-token` et l'URL Render |
 | Assets Swagger `swagger-ui.css` | **200** |
+| `GET /history` (deep link) | **200** |
 | `flutter analyze lib test` (local) | **No issues found** |
 | `flutter test` (local) | **10 tests réussis** |
 | `flutter build web --release` (local) | **réussi**, `build/web` généré |
@@ -380,7 +381,7 @@ Configuration Render du static site :
 | Variable | `SKIP_INSTALL_DEPS=true` |
 | Rewrite | `/*` → `/index.html` (action Rewrite, 200) |
 
-**Vérification du bundle déployé :** 2 617 717 octets, contient une occurrence de `/api/register`, une de `/auth/login` et une de `https://smartgreenhouse-v98g.onrender.com`. Le static site sert `/` et `/dashboard` en 200.
+**Vérification du bundle déployé :** 2 928 197 octets, contient `/api/devices`, `/history`, `regenerate-token` et `https://smartgreenhouse-v98g.onrender.com`. Le static site sert `/`, `/dashboard` et `/history` en 200.
 
 ### 8.5 Limites du frontend
 
@@ -403,9 +404,8 @@ Configuration Render du static site :
 | Type | Web Service, Docker, plan Free |
 | Service ID | `srv-dc8r9ml9el5s73d6qbdg` |
 | Branche | `develop` |
-| Dernier commit déployé | `4448624` |
+| Dernier commit déployé | `906a430` |
 | Statut | **Live** |
-| Durée du déploiement | 39,3 s |
 | Health check | `/api` |
 | URL | <https://smartgreenhouse-v98g.onrender.com> |
 
@@ -416,10 +416,11 @@ Configuration Render du static site :
 | Type | Static Site, plan Free |
 | Service ID | `srv-dc8qvqvlot8c738iuik0` |
 | Branche | `develop` |
-| Dernier commit déployé | `4448624` |
+| Dernier commit déployé | `906a430` |
 | Statut | **Live** |
-| Durée du déploiement | 54,9 s |
 | URL | <https://smart-green-house-apey.onrender.com> |
+
+> Un commit de documentation postérieur au déploiement ne modifie pas le code servi : le bundle reste celui de `906a430`.
 
 ### 9.3 Variables d'environnement attendues
 
@@ -470,7 +471,7 @@ Configuration Render du static site :
 
 `.github/workflows/ci.yml` — déclenché sur push `main`/`develop` et sur toute Pull Request.
 
-| Job | Contenu | Durée (run #35) |
+| Job | Contenu | Durée indicative (run #35) |
 |---|---|---:|
 | `composer-validate` | `composer validate --strict` | 9 s |
 | `lint` | `php -l` sur `src/`, `tests/`, `bin/` | 8 s |
@@ -617,8 +618,9 @@ Résultat : **10 tests réussis**, `flutter analyze lib test` → `No issues fou
 | 9 | Swagger UI blanche | assets `/public/bundles` absents de l'image | `assets:install` au build + contrôle CI | `7e8c330`, `c86b875` |
 | 10 | Inscription/connexion sans effet | boutons statiques, aucun client HTTP | `ApiClient`, formulaires fonctionnels, `--dart-define` | `4448624` |
 | 11 | CI insuffisante | pas de test HTTP réel ni de démarrage | jobs Docker + `start-api.sh` + assets | `c00f1b6`, `7e8c330` |
+| 12 | Écrans de données statiques | maquettes sans appels API | écrans branchés, client API, tests frontend | `304ecc4` |
 
-**Merges vers `main` :** `9f657f7`, `9b3868d`. `develop` contient en plus `4448624` et le commit local `304ecc4` (frontend), non mergés.
+**Merges vers `main` :** `9f657f7`, `9b3868d`, puis `a510d15` (frontend + docs). `main` contient désormais tout `develop`.
 
 ---
 
@@ -626,24 +628,24 @@ Résultat : **10 tests réussis**, `flutter analyze lib test` → `No issues fou
 
 ### 14.1 Dépôt
 
-- `develop` distant = `4448624` ; commit local `304ecc4` (branchement des écrans), **non poussé**, 44 commits.
-- `main` = `9b3868d`. `main` **ne contient pas** `4448624` ni `304ecc4` ; `develop` **ne contient pas** les merges réalisés sur `main` (`000f293`, `68470b7`, `9f657f7`, `9b3868d`). Les deux branches ont donc divergé.
+- `develop` = `906a430`, 45 commits (frontend + docs).
+- `main` = `a510d15` : merge de `develop`, divergence résolue. `main` contient `4448624`, `304ecc4` et `906a430`.
 - `prod` = `preprod` = `455853b`, non déployés.
 - Branches secondaires présentes : `chore/nettoyage-depot`, `ci/fix-env-install`, `ci/tests-docker`, `fix/audit-api`, `mobile-app`.
 
 ### 14.2 CI
 
-- `develop` run #35 : **succès** (2 min 06 s).
-- `main` run #34 : **succès** (1 min 59 s).
+- `develop` run #36 (`906a430`) : **succès**.
+- `main` run #37 (`a510d15`) : **succès**.
 - 4 warnings de dépréciation Node.js 20.
 
 ### 14.3 Production
 
-- API : `4448624`, Live, 39,3 s.
-- Static site : `4448624`, Live, 54,9 s.
+- API : `906a430`, Live ; `/health` 200, `/api` 200, `/api/docs` 200, `/api/me` 401.
+- Static site : `906a430`, Live ; `/` 200, `/dashboard` 200, `/history` 200.
 - Tous les endpoints du § 2 répondent conforme.
 - Le parcours d'inscription/connexion/suppression fonctionne.
-- Le bundle déployé contient les appels API.
+- Le bundle déployé (2 928 197 octets) contient les appels API et les routes des écrans branchés.
 - Le deep link `/dashboard` répond 200.
 
 ### 14.4 Ce qui n'est pas vérifié
@@ -669,7 +671,7 @@ Résultat : **10 tests réussis**, `flutter analyze lib test` → `No issues fou
 | Indisponibilité au réveil Render | Élevée | Moyen | Plan payant, keep-alive, message UX |
 | `php -S` sous charge | Moyenne | Élevé | FrankenPHP ou nginx + PHP-FPM |
 | Absence de sauvegarde testée | Inconnue | Critique | Sauvegardes + restauration testée |
-| Divergence `main`/`develop` | Certaine | Moyen | Merge `4448624` + `304ecc4`, protéger les branches |
+| `prod`/`preprod` en retard | Certaine | Moyen | Aligner ou archiver ces branches |
 | Trois copies Flutter | Certaine | Moyen (maintenance) | Une seule copie, archiver les autres |
 | APK de 46 Mo dans Git | Certaine | Faible/Moyen | Retirer du dépôt, GitHub Releases |
 | Pas de CI Flutter | Certaine | Moyen | Job `flutter analyze/test/build` |
@@ -692,10 +694,10 @@ Résultat : **10 tests réussis**, `flutter analyze lib test` → `No issues fou
 
 ### P1 — qualité et exploitation
 
-7. **Écrans branchés** (commit `304ecc4`) : pousser, déployer et vérifier le parcours réel.
+7. **Écrans branchés et déployés** (`304ecc4`, `a510d15`) : ajouter un test end-to-end navigateur.
 8. **Gérer la session frontend** : persistance sécurisée du jeton, déconnexion, rafraîchissement, garde de routes.
 9. **Ajouter un job CI Flutter** : `flutter analyze lib test`, `flutter test`, `flutter build web` (les tests existent désormais).
-10. **Merger `4448624` et `304ecc4` dans `main`** après revue, puis aligner ou archiver `prod`/`preprod` ; activer la protection de branches.
+10. **`main` alignée** (`a510d15`) : activer la protection de branches et aligner ou archiver `prod`/`preprod`.
 11. **Remplacer `php -S`** par FrankenPHP ou nginx + PHP-FPM pour la production.
 12. **Observabilité** : logs structurés, identifiants de requête, Sentry, supervision uptime, métriques PostgreSQL, alertes.
 13. **Index de base** : clés étrangères (`sensor_id`, `device_id`, `created_by_id`) et colonnes de tri (`measured_at`, `created_at`, `status`).
