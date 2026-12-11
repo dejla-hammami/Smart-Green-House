@@ -1,6 +1,11 @@
+import 'package:material_ui/material_ui.dart';
 
-import 'package:flutter/material.dart';
+import 'screens/dashboard_screen.dart';
+import 'screens/devices_screen.dart';
+import 'screens/history_overview_screen.dart';
+import 'screens/notifications_screen.dart';
 import 'screens/sign_in.dart';
+import 'screens/sign_up.dart';
 
 void main() {
   runApp(const SmartGreenhouseApp());
@@ -21,7 +26,15 @@ class SmartGreenhouseApp extends StatelessWidget {
           seedColor: const Color(0xFF2E7D32),
         ),
       ),
-      home: const SignInPage(),
+      initialRoute: '/signin',
+      routes: {
+        '/signin': (_) => const SignInPage(),
+        '/signup': (_) => const SignUpPage(),
+        '/dashboard': (_) => const DashboardScreen(),
+        '/devices': (_) => const DevicesScreen(),
+        '/history': (_) => const HistoryOverviewScreen(),
+        '/notifications': (_) => const NotificationsScreen(),
+      },
     );
   }
 }

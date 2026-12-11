@@ -1,8 +1,6 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 import '../services/api_client.dart';
-import 'dashboard_screen.dart';
-import 'sign_up.dart';
 
 class SignInPage extends StatefulWidget {
   const SignInPage({super.key});
@@ -46,10 +44,7 @@ class _SignInPageState extends State<SignInPage> {
 
       if (!mounted) return;
 
-      Navigator.pushReplacement(
-        context,
-        MaterialPageRoute(builder: (context) => const DashboardScreen()),
-      );
+      Navigator.pushReplacementNamed(context, '/dashboard');
     } on ApiException catch (error) {
       if (!mounted) return;
       setState(() => _error = error.message);
@@ -222,20 +217,16 @@ class _SignInPageState extends State<SignInPage> {
                       ),
                     ),
                   const SizedBox(height: 25),
-                  Row(
-                    mainAxisAlignment: MainAxisAlignment.center,
+                  Wrap(
+                    alignment: WrapAlignment.center,
+                    crossAxisAlignment: WrapCrossAlignment.center,
                     children: [
                       const Text("Don't have an account?"),
                       TextButton(
                         onPressed: _loading
                             ? null
                             : () {
-                                Navigator.push(
-                                  context,
-                                  MaterialPageRoute(
-                                    builder: (context) => const SignUpPage(),
-                                  ),
-                                );
+                                Navigator.pushNamed(context, '/signup');
                               },
                         child: const Text(
                           'Sign Up',
