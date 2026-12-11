@@ -400,36 +400,37 @@ curl -X POST http://localhost:8000/api/iot/measurements \
 
 Le dossier contient **trois copies** de l'application Flutter :
 
-- `lib/` (racine, avec `pubspec.yaml`, `android/`, `ios/`, ...)
-- `mobile/`
-- `ProjetProgMobile/SmartGreenHouseProject/`
+- `lib/` (racine, avec `pubspec.yaml`, `android/`, `ios/`, ...) — **copie de référence**, branchée sur l'API ;
+- `mobile/` — ancienne copie, non branchée ;
+- `ProjetProgMobile/SmartGreenHouseProject/` — ancienne copie, non branchée.
 
-**État constaté pendant l'audit** : l'interface est une maquette statique.
+### Copie racine (`lib/`) — branchée sur l'API
 
-- `sign_in.dart` navigue directement vers le tableau de bord sans appel HTTP ;
-- `sign_up.dart` a un bouton `onPressed: () {}` (aucune action) ;
-- aucun client HTTP, aucune gestion de jeton, aucun `shared_preferences`/`http`
-  dans `pubspec.yaml`.
+- `lib/services/api_client.dart` : client HTTP (`package:http`) avec `Authorization: Bearer`,
+  timeout de 75 s (réveil Render), erreurs converties en `ApiException`.
+- URL de base configurable :
+  ```bash
+  flutter build web --dart-define=API_BASE_URL=https://smartgreenhouse-v98g.onrender.com
+  ```
+  (défaut : `https://smartgreenhouse-v98g.onrender.com`).
+- Authentification : `POST /api/register`, `POST /auth/login` (JWT en mémoire),
+  `GET /api/me`, déconnexion via la feuille de compte.
+- Données : `/api/devices`, `/api/sensors`, `/api/measurements`, `/api/commands`
+  (lecture, création, édition/suppression de serre, régénération de jeton, ajout de capteur).
+- Écrans branchés : connexion, inscription, tableau de bord, serres, détail d'une serre,
+  capteur, historique (période et vue globale), notifications dérivées des données API.
+- Tests : `flutter test` (10 tests) ; analyse `flutter analyze lib test` sans erreur.
+- `material_ui` est utilisé pour les imports Material (Flutter 3.50 déprécie
+  `package:flutter/material.dart`).
 
-L'API est néanmoins prête et son contrat est vérifié (voir
-[Référence API](#référence-api)). Pour brancher l'application :
+### Copies `mobile/` et `ProjetProgMobile/`
 
-1. Ajouter `http: ^1.2.0` (ou `dio`) au `pubspec.yaml` de la copie retenue.
-2. Créer un client API avec une URL de base configurable :
-   - émulateur Android → `http://10.0.2.2:8000`
-   - appareil physique → `http://<IP-du-PC>:8000`
-   - production → `https://smartgreenhouse-v98g.onrender.com`
-3. `POST /auth/login` → stocker `token`, puis envoyer
-   `Authorization: Bearer <token>` sur `/api/*`.
-4. Remplacer les valeurs statiques du tableau de bord par
-   `GET /api/devices`, `GET /api/sensors`, `GET /api/measurements`.
-5. Conserver une seule copie du projet Flutter (recommandé : `mobile/`) pour
-   éviter les divergences.
+Elles restent des maquettes statiques et ne sont pas compilées par le static site.
+Recommandation : les supprimer ou les archiver pour éviter les divergences, et ne
+conserver que la copie racine.
 
-> L'intégration mobile n'a **pas** été modifiée pendant cet audit : le SDK
-> Flutter n'est pas installé dans l'environnement de vérification, donc aucune
-> compilation/analyse Dart n'aurait pu être garantie. Ne pas considérer la
-> maquette actuelle comme connectée à l'API.
+> Validation locale effectuée avec Flutter 3.50.2 / Dart 3.14.2 : `flutter pub get`,
+> `flutter analyze lib test`, `flutter test` (10/10) et `flutter build web --release`.
 
 ---
 

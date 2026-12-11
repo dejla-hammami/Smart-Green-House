@@ -297,21 +297,34 @@ Points validés par la CI :
 
 ## 7. Application mobile
 
-Trois copies Flutter existent (`lib/`, `mobile/`, `ProjetProgMobile/`). L'interface est
-une **maquette statique** :
+Trois copies Flutter existent (`lib/`, `mobile/`, `ProjetProgMobile/`). À l'audit
+initial, l'interface était une **maquette statique**.
 
-- `sign_in.dart` navigue directement vers le tableau de bord, sans appel HTTP ;
-- `sign_up.dart` contient `onPressed: () {}` ;
-- aucune dépendance `http` / `dio` / `shared_preferences` ;
-- `material_ui` est déclaré mais inutilisé.
+### 7.1 Copie racine `lib/` — branchée sur l'API
 
-**Aucune modification mobile n'a été faite** : le SDK Flutter/Dart est absent de
-l'environnement, donc aucune analyse ni compilation n'aurait pu être garantie. Le
-contrat API est documenté dans le README pour un branchement ultérieur.
+État actuel : les écrans sont connectés aux endpoints `/api/*` existants.
 
-Recommandation : conserver une seule copie (par exemple `mobile/`), ajouter un client
-HTTP, stocker le JWT de façon sécurisée, et remplacer les données statiques par les
-endpoints `/api/*`.
+- `lib/services/api_client.dart` : client HTTP (`http`), jeton JWT en mémoire,
+  timeout 75 s, erreurs `ApiException`.
+- Authentification : `POST /api/register`, `POST /auth/login`, `GET /api/me`,
+  déconnexion (`ApiClient.logout`).
+- Données : `/api/devices`, `/api/sensors`, `/api/measurements`, `/api/commands`
+  (liste, création, édition/suppression de serre, régénération de jeton, ajout de capteur).
+- Écrans : connexion, inscription, tableau de bord, serres, détail d'une serre,
+  capteur, historique (période et vue globale), notifications dérivées côté client.
+- Filtrage et tri effectués côté client (l'API n'expose pas ces filtres).
+- Imports Material migrés vers `package:material_ui/material_ui.dart`
+  (`flutter/material.dart` est déprécié depuis Flutter 3.47).
+- Validation locale (Flutter 3.50.2 / Dart 3.14.2) : `flutter analyze lib test`
+  sans erreur, 10 tests verts, `flutter build web --release` réussi.
+
+### 7.2 Copies `mobile/` et `ProjetProgMobile/`
+
+Elles restent des maquettes statiques, non branchées et non compilées par le static
+site.
+
+Recommandation : conserver une seule copie (la racine `lib/`), stocker le JWT de façon
+sécurisée si une version mobile native est publiée.
 
 ---
 
@@ -448,7 +461,7 @@ pour vérifier ce cas. Il reste recommandé de définir `APP_ENV=prod` sur Rende
 
 - `php -S` est un serveur de démonstration mono-processus ; pour de la charge réelle,
   utiliser FrankenPHP ou nginx + PHP-FPM.
-- L'application mobile n'est pas connectée à l'API.
+- Les copies `mobile/` et `ProjetProgMobile/` restent des maquettes statiques ; la copie racine `lib/` est branchée sur l'API.
 - Le dépôt mélange l'API et plusieurs copies Flutter.
 - Les tests fonctionnels dépendent de PostgreSQL (pas de SQLite).
 - Docker n'a pas pu être construit localement ; l'image est en revanche construite et
@@ -797,3 +810,46 @@ Vérifications :
 
 État final : `develop` = `7e8c330`, API **Live** avec Swagger UI fonctionnelle,
 CI verte.
+
+### 11.11 Frontend Flutter : branchement des écrans sur l'API
+
+Constat initial : seuls l'inscription et la connexion appelaient l'API ; le tableau de
+bord, les serres, les capteurs, l'historique et les notifications affichaient des
+données statiques. `test/widget_test.dart` était le test compteur par défaut.
+
+Correctifs (commit `304ecc4` sur `develop`) :
+
+- `lib/models/api_models.dart` : modèles `ApiUser`, `ApiDevice`, `ApiSensor`,
+  `ApiMeasurement`, `ApiCommand` et helpers de parsing (IRIs, dates, valeurs par défaut).
+- `lib/services/api_client.dart` : client complet — collections, CRUD serres,
+  `PATCH`/régénération de jeton, capteurs, mesures, commandes, profil `/api/me`.
+- `lib/main.dart` : routes nommées `/signin`, `/signup`, `/dashboard`, `/devices`,
+  `/history`, `/notifications`.
+- Écrans branchés : `dashboard_screen.dart`, `devices_screen.dart`,
+  `device_details_screen.dart`, `sensor_screen.dart`,
+  `measurement_history_screen.dart`, `notifications_screen.dart` ; nouvelle vue
+  globale `history_overview_screen.dart`.
+- Widgets partagés : `account_sheet.dart`, `app_bottom_navigation.dart`,
+  `line_chart.dart`, `state_views.dart` ; utilitaires `formatters.dart`,
+  `sensor_presentation.dart`.
+- Imports Material migrés vers `package:material_ui/material_ui.dart`
+  (`flutter/material.dart` déprécié depuis Flutter 3.47).
+- `pubspec.lock` resynchronisé (dépendance `http` déjà déclarée mais absente du lock).
+- Tests : `test/api_models_test.dart`, `test/formatters_test.dart`,
+  `test/widget_test.dart` réécrit (connexion + ouverture inscription).
+
+Vérifications locales (Flutter 3.50.2 / Dart 3.14.2) :
+
+| Commande | Résultat |
+|---|---|
+| `flutter pub get` | OK |
+| `flutter analyze lib test` | **No issues found!** |
+| `flutter test` | **10 tests réussis** |
+| `flutter build web --release` | **réussi** (`build/web`, `main.dart.js` ~2,9 Mo) |
+
+Limites : jeton en mémoire (perte de session au rechargement), routes non gardées,
+filtrage et tri côté client, alertes dérivées sans endpoint dédié, état « lu » non
+persisté, `isActive` absent de `GET /api/devices`.
+
+État : commit `304ecc4` **local, non poussé** ; les copies `mobile/` et
+`ProjetProgMobile/` restent des maquettes statiques.
