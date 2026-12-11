@@ -855,6 +855,7 @@ Limites : jeton en mémoire (perte de session au rechargement), routes non gard�
 filtrage et tri côté client, alertes dérivées sans endpoint dédié, état « lu » non
 persisté, `isActive` absent de `GET /api/devices`.
 
-État : commits `304ecc4` (code) et `906a430` (docs) poussés sur `develop`, puis
-mergés dans `main` par `a510d15` ; API et static site **Live**. Les copies `mobile/`
-et `ProjetProgMobile/` restent des maquettes statiques.
+État : commits `304ecc4` (code), `906a430` et `dce2723` (docs) poussés sur `develop`,
+puis mergés dans `main` par `a510d15` et `ea26caf` ; API et static site **Live**.
+CI `develop` #38 et `main` #39 : **success**. Les copies `mobile/` et
+`ProjetProgMobile/` restent des maquettes statiques.
