@@ -1,47 +1,180 @@
-import 'package:flutter/material.dart';
-import 'devices_screen.dart';
+import 'package:material_ui/material_ui.dart';
 
-class DashboardScreen extends StatelessWidget {
+import '../models/api_models.dart';
+import '../services/api_client.dart';
+import '../utils/formatters.dart';
+import '../utils/sensor_presentation.dart';
+import '../widgets/account_sheet.dart';
+import '../widgets/app_bottom_navigation.dart';
+import '../widgets/state_views.dart';
+
+/// Tableau de bord alimenté par l'API (`/api/devices`, `/api/sensors`,
+/// `/api/measurements`).
+class DashboardScreen extends StatefulWidget {
   const DashboardScreen({super.key});
 
+  @override
+  State<DashboardScreen> createState() => _DashboardScreenState();
+}
+
+class _DashboardScreenState extends State<DashboardScreen> {
   static const Color green = Color(0xFF2E7D32);
   static const Color lightGreen = Color(0xFFE8F5E9);
   static const Color pageBackground = Color(0xFFF8FBF7);
+
+  List<ApiDevice> _devices = const [];
+  List<ApiSensor> _sensors = const [];
+  List<ApiMeasurement> _measurements = const [];
+  Map<int, ApiDevice> _devicesById = const {};
+
+  bool _loading = true;
+  String? _error;
+
+  @override
+  void initState() {
+    super.initState();
+    _load();
+  }
+
+  Future<void> _load() async {
+    if (!mounted) return;
+    setState(() {
+      _loading = true;
+      _error = null;
+    });
+
+    try {
+      final results = await Future.wait<dynamic>([
+        ApiClient.fetchDevices(),
+        ApiClient.fetchSensors(),
+        ApiClient.fetchMeasurements(maxPages: 3),
+      ]);
+
+      final devices = results[0] as List<ApiDevice>;
+      final sensors = results[1] as List<ApiSensor>;
+      final measurements = results[2] as List<ApiMeasurement>;
+
+      if (ApiClient.currentUser == null) {
+        try {
+          await ApiClient.fetchMe();
+        } on ApiException {
+          // Le tableau de bord reste utilisable sans le profil détaillé.
+        }
+      }
+
+      if (!mounted) return;
+      setState(() {
+        _devices = devices;
+        _sensors = sensors;
+        _measurements = measurements;
+        _devicesById = {for (final device in devices) device.id: device};
+        _loading = false;
+      });
+    } on ApiException catch (error) {
+      if (!mounted) return;
+      setState(() {
+        _error = error.message;
+        _loading = false;
+      });
+    } catch (error) {
+      if (!mounted) return;
+      setState(() {
+        _error = 'Unexpected error: $error';
+        _loading = false;
+      });
+    }
+  }
+
+  ApiMeasurement? _latestFor(ApiSensor sensor) {
+    for (final measurement in _measurements) {
+      if (measurement.sensorId == sensor.id) return measurement;
+    }
+    return null;
+  }
+
+  int get _onlineCount => _devices.where((device) => device.isOnline).length;
+
+  List<({ApiSensor sensor, ApiMeasurement? latest})> get _readings {
+    return _sensors
+        .map((sensor) => (sensor: sensor, latest: _latestFor(sensor)))
+        .toList()
+      ..sort((a, b) {
+        final aDate = a.latest?.measuredAt;
+        final bDate = b.latest?.measuredAt;
+        if (aDate == null && bDate == null) {
+          return a.sensor.id.compareTo(b.sensor.id);
+        }
+        if (aDate == null) return 1;
+        if (bDate == null) return -1;
+        return bDate.compareTo(aDate);
+      });
+  }
+
+  int get _alertCount => _readings.where((reading) {
+        final latest = reading.latest;
+        if (latest == null) return false;
+        return !isSensorValueNormal(latest.value, reading.sensor.type);
+      }).length;
 
   @override
   Widget build(BuildContext context) {
     return Scaffold(
       backgroundColor: pageBackground,
       body: SafeArea(
-        child: SingleChildScrollView(
-          padding: const EdgeInsets.fromLTRB(20, 18, 20, 28),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
+        child: RefreshIndicator(
+          color: green,
+          onRefresh: _load,
+          child: ListView(
+            physics: const AlwaysScrollableScrollPhysics(),
+            padding: const EdgeInsets.fromLTRB(20, 18, 20, 28),
             children: [
               _buildHeader(),
               const SizedBox(height: 24),
-              _buildGreenhouseStatus(),
-              const SizedBox(height: 26),
-              _buildSectionTitle(context, 'Environment overview', 'Live values'),
-              const SizedBox(height: 14),
-              _buildSensorGrid(),
-              const SizedBox(height: 26),
-              _buildSectionTitle(context, 'Devices', 'View all'),
-              const SizedBox(height: 14),
-              _buildDevicesSummary(),
-              const SizedBox(height: 26),
-              _buildSectionTitle(context, 'Recent measurements', 'See history'),
-              const SizedBox(height: 14),
-              _buildRecentMeasurements(),
+              if (_loading)
+                const LoadingView(message: 'Loading your greenhouse…')
+              else if (_error != null)
+                ErrorView(message: _error!, onRetry: _load)
+              else ...[
+                _buildGreenhouseStatus(),
+                const SizedBox(height: 26),
+                _buildSectionTitle(
+                  'Environment overview',
+                  'Live values',
+                  onAction: () => Navigator.pushNamed(context, '/devices'),
+                ),
+                const SizedBox(height: 14),
+                _buildSensorGrid(),
+                const SizedBox(height: 26),
+                _buildSectionTitle(
+                  'Devices',
+                  'View all',
+                  onAction: () => Navigator.pushNamed(context, '/devices'),
+                ),
+                const SizedBox(height: 14),
+                _buildDevicesSummary(),
+                const SizedBox(height: 26),
+                _buildSectionTitle(
+                  'Recent measurements',
+                  'See history',
+                  onAction: () => Navigator.pushNamed(context, '/history'),
+                ),
+                const SizedBox(height: 14),
+                _buildRecentMeasurements(),
+              ],
             ],
           ),
         ),
       ),
-      bottomNavigationBar: _buildBottomNavigation(context),
+      bottomNavigationBar: const AppBottomNavigation(currentIndex: 0),
     );
   }
 
   Widget _buildHeader() {
+    final user = ApiClient.currentUser;
+    final initials = user?.initials ?? '?';
+    final name = user == null ? 'Smart Greenhouse' : 'Hello, ${user.firstName}';
+    final hasAlerts = !_loading && _error == null && _alertCount > 0;
+
     return Row(
       children: [
         Container(
@@ -54,45 +187,110 @@ class DashboardScreen extends StatelessWidget {
           child: const Icon(Icons.eco_rounded, color: green, size: 28),
         ),
         const SizedBox(width: 12),
-        const Expanded(
+        Expanded(
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Text(
-                'Smart Greenhouse',
-                style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
+                name,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: const TextStyle(
+                  fontSize: 18,
+                  fontWeight: FontWeight.bold,
+                ),
               ),
-              SizedBox(height: 3),
-              Text(
+              const SizedBox(height: 3),
+              const Text(
                 'Monitoring dashboard',
                 style: TextStyle(color: Colors.black54, fontSize: 12),
               ),
             ],
           ),
         ),
-        Container(
-          decoration: BoxDecoration(
-            color: Colors.white,
-            borderRadius: BorderRadius.circular(14),
-          ),
-          child: IconButton(
-            onPressed: () {},
-            icon: const Icon(Icons.notifications_none_rounded),
-            color: green,
-            tooltip: 'Notifications',
-          ),
+        Stack(
+          children: [
+            Container(
+              decoration: BoxDecoration(
+                color: Colors.white,
+                borderRadius: BorderRadius.circular(14),
+              ),
+              child: IconButton(
+                onPressed: () =>
+                    Navigator.pushNamed(context, '/notifications'),
+                icon: const Icon(Icons.notifications_none_rounded),
+                color: green,
+                tooltip: 'Notifications',
+              ),
+            ),
+            if (hasAlerts)
+              Positioned(
+                right: 9,
+                top: 8,
+                child: Container(
+                  width: 9,
+                  height: 9,
+                  decoration: const BoxDecoration(
+                    color: Color(0xFFE87545),
+                    shape: BoxShape.circle,
+                  ),
+                ),
+              ),
+          ],
         ),
         const SizedBox(width: 8),
-        CircleAvatar(
-          radius: 22,
-          backgroundColor: lightGreen,
-          child: const Icon(Icons.person_outline, color: green),
+        InkWell(
+          onTap: () => showAccountSheet(context),
+          borderRadius: BorderRadius.circular(30),
+          child: CircleAvatar(
+            radius: 22,
+            backgroundColor: lightGreen,
+            child: initials == '?'
+                ? const Icon(Icons.person_outline, color: green)
+                : Text(
+                    initials,
+                    style: const TextStyle(
+                      color: green,
+                      fontWeight: FontWeight.bold,
+                      fontSize: 14,
+                    ),
+                  ),
+          ),
         ),
       ],
     );
   }
 
   Widget _buildGreenhouseStatus() {
+    final hasDevices = _devices.isNotEmpty;
+    final alerts = _alertCount;
+
+    final title = !hasDevices
+        ? 'Add your first greenhouse'
+        : alerts > 0
+            ? '$alerts value${alerts == 1 ? '' : 's'} need attention'
+            : 'Everything is growing well!';
+
+    final description = !hasDevices
+        ? 'Connect a greenhouse to start receiving sensor measurements.'
+        : alerts > 0
+            ? 'Some sensors are outside their usual range. '
+                'Open a device to review the latest values.'
+            : 'Your greenhouse is connected and all monitored values '
+                'are in a good range.';
+
+    final online = _onlineCount;
+    final pillLabel = !hasDevices
+        ? 'NO DEVICE'
+        : online > 0
+            ? 'ONLINE'
+            : 'OFFLINE';
+    final pillColor = !hasDevices
+        ? const Color(0xFFFFD8A8)
+        : online > 0
+            ? const Color(0xFF9BE7A1)
+            : const Color(0xFFFFC4A3);
+
     return Container(
       width: double.infinity,
       padding: const EdgeInsets.all(20),
@@ -107,14 +305,15 @@ class DashboardScreen extends StatelessWidget {
           ),
         ],
       ),
-      child: const Column(
+      child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Row(
             children: [
-              Icon(Icons.wb_sunny_outlined, color: Colors.white70, size: 20),
-              SizedBox(width: 8),
-              Text(
+              const Icon(Icons.wb_sunny_outlined,
+                  color: Colors.white70, size: 20),
+              const SizedBox(width: 8),
+              const Text(
                 'YOUR GREENHOUSE',
                 style: TextStyle(
                   color: Colors.white70,
@@ -123,30 +322,71 @@ class DashboardScreen extends StatelessWidget {
                   letterSpacing: 1.1,
                 ),
               ),
-              Spacer(),
-              _StatusPill(),
+              const Spacer(),
+              Container(
+                padding:
+                    const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                decoration: BoxDecoration(
+                  color: Colors.white.withValues(alpha: 0.18),
+                  borderRadius: BorderRadius.circular(30),
+                ),
+                child: Row(
+                  children: [
+                    Icon(Icons.circle, color: pillColor, size: 8),
+                    const SizedBox(width: 6),
+                    Text(
+                      pillLabel,
+                      style: const TextStyle(
+                        color: Colors.white,
+                        fontSize: 10,
+                        fontWeight: FontWeight.bold,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
             ],
           ),
-          SizedBox(height: 18),
+          const SizedBox(height: 18),
           Text(
-            'Everything is growing well!',
-            style: TextStyle(
+            title,
+            style: const TextStyle(
               color: Colors.white,
               fontSize: 21,
               fontWeight: FontWeight.bold,
             ),
           ),
-          SizedBox(height: 7),
+          const SizedBox(height: 7),
           Text(
-            'Your greenhouse is connected and\nall monitored values are in a good range.',
-            style: TextStyle(color: Colors.white70, height: 1.4, fontSize: 13),
+            description,
+            style: const TextStyle(
+              color: Colors.white70,
+              height: 1.4,
+              fontSize: 13,
+            ),
           ),
+          if (hasDevices) ...[
+            const SizedBox(height: 14),
+            Text(
+              '$online of ${_devices.length} devices online · '
+              '${_sensors.length} sensors',
+              style: const TextStyle(
+                color: Colors.white70,
+                fontSize: 11,
+                fontWeight: FontWeight.w600,
+              ),
+            ),
+          ],
         ],
       ),
     );
   }
 
-  Widget _buildSectionTitle(BuildContext context, String title, String action) {
+  Widget _buildSectionTitle(
+    String title,
+    String action, {
+    required VoidCallback onAction,
+  }) {
     return Row(
       mainAxisAlignment: MainAxisAlignment.spaceBetween,
       children: [
@@ -155,18 +395,7 @@ class DashboardScreen extends StatelessWidget {
           style: const TextStyle(fontSize: 17, fontWeight: FontWeight.bold),
         ),
         TextButton(
-          onPressed: () {
-            if (title == 'Devices') {
-              Navigator.pushReplacement(
-                context,
-                MaterialPageRoute(builder: (_) => const DevicesScreen()),
-              );
-            } else {
-              ScaffoldMessenger.of(context).showSnackBar(
-                const SnackBar(content: Text('This screen is coming soon.')),
-              );
-            }
-          },
+          onPressed: onAction,
           style: TextButton.styleFrom(foregroundColor: green),
           child: Text(action),
         ),
@@ -175,51 +404,59 @@ class DashboardScreen extends StatelessWidget {
   }
 
   Widget _buildSensorGrid() {
+    final readings = _readings;
+    if (readings.isEmpty) {
+      return EmptyView(
+        icon: Icons.sensors_off_rounded,
+        title: 'No sensors connected',
+        subtitle: 'Open a device to add sensors and start collecting data.',
+        action: TextButton.icon(
+          onPressed: () => Navigator.pushNamed(context, '/devices'),
+          icon: const Icon(Icons.devices_other_rounded, size: 18),
+          label: const Text('Manage devices'),
+        ),
+      );
+    }
+
     return Wrap(
       spacing: 12,
       runSpacing: 12,
-      children: const [
-        _SensorCard(
-          title: 'Temperature',
-          value: '25.4',
-          unit: '°C',
-          subtitle: 'Normal range',
-          icon: Icons.thermostat_rounded,
-          color: Color(0xFFE87545),
-          background: Color(0xFFFFF1EB),
-        ),
-        _SensorCard(
-          title: 'Air humidity',
-          value: '64',
-          unit: '%',
-          subtitle: 'Normal range',
-          icon: Icons.water_drop_outlined,
-          color: Color(0xFF3686C8),
-          background: Color(0xFFEAF4FC),
-        ),
-        _SensorCard(
-          title: 'Soil moisture',
-          value: '72',
-          unit: '%',
-          subtitle: 'Good for plants',
-          icon: Icons.grass_rounded,
-          color: Color(0xFF659B48),
-          background: Color(0xFFEDF5E8),
-        ),
-        _SensorCard(
-          title: 'Light intensity',
-          value: '850',
-          unit: 'lux',
-          subtitle: 'Good lighting',
-          icon: Icons.light_mode_outlined,
-          color: Color(0xFFC18A28),
-          background: Color(0xFFFFF7E6),
-        ),
-      ],
+      children: readings.take(4).map((reading) {
+        final sensor = reading.sensor;
+        final style = sensorStyle(sensor.type);
+        final latest = reading.latest;
+        final value = latest == null
+            ? '—'
+            : formatNumber(latest.value, decimals: 1);
+        final unit = sensor.unit.isEmpty
+            ? sensorUnitFallback(sensor.type)
+            : sensor.unit;
+        final subtitle = latest == null
+            ? 'Waiting for data'
+            : isSensorValueNormal(latest.value, sensor.type)
+                ? 'Normal range'
+                : 'Out of range';
+        final device = _devicesById[sensor.deviceId];
+        final subtitleWithDevice =
+            device == null ? subtitle : '${device.no} · $subtitle';
+
+        return _SensorCard(
+          title: prettySensorType(sensor.type),
+          value: value,
+          unit: unit,
+          subtitle: subtitleWithDevice,
+          icon: style.icon,
+          color: style.color,
+          background: style.background,
+        );
+      }).toList(),
     );
   }
 
   Widget _buildDevicesSummary() {
+    final online = _onlineCount;
+    final all = _devices.length;
+
     return Container(
       padding: const EdgeInsets.all(17),
       decoration: BoxDecoration(
@@ -238,19 +475,36 @@ class DashboardScreen extends StatelessWidget {
             child: const Icon(Icons.sensors_rounded, color: green),
           ),
           const SizedBox(width: 13),
-          const Expanded(
+          Expanded(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text('Connected devices', style: TextStyle(fontWeight: FontWeight.w600)),
-                SizedBox(height: 4),
-                Text('All devices are working', style: TextStyle(color: Colors.black54, fontSize: 12)),
+                const Text(
+                  'Connected devices',
+                  style: TextStyle(fontWeight: FontWeight.w600),
+                ),
+                const SizedBox(height: 4),
+                Text(
+                  all == 0
+                      ? 'No device registered yet'
+                      : online == all
+                          ? 'All devices are working'
+                          : '$online device${online == 1 ? '' : 's'} online',
+                  style: const TextStyle(
+                    color: Colors.black54,
+                    fontSize: 12,
+                  ),
+                ),
               ],
             ),
           ),
-          const Text(
-            '4 / 4',
-            style: TextStyle(color: green, fontSize: 18, fontWeight: FontWeight.bold),
+          Text(
+            '$online / $all',
+            style: const TextStyle(
+              color: green,
+              fontSize: 18,
+              fontWeight: FontWeight.bold,
+            ),
           ),
         ],
       ),
@@ -258,89 +512,52 @@ class DashboardScreen extends StatelessWidget {
   }
 
   Widget _buildRecentMeasurements() {
+    final readingBySensor = <int, ApiSensor>{
+      for (final sensor in _sensors) sensor.id: sensor,
+    };
+
+    final recent = _measurements
+        .where((measurement) => readingBySensor.containsKey(measurement.sensorId))
+        .take(5)
+        .toList();
+
+    if (recent.isEmpty) {
+      return const EmptyView(
+        icon: Icons.show_chart_rounded,
+        title: 'No measurements yet',
+        subtitle:
+            'Measurements reported by your sensors will appear here automatically.',
+      );
+    }
+
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 16),
       decoration: BoxDecoration(
         color: Colors.white,
         borderRadius: BorderRadius.circular(18),
       ),
-      child: const Column(
+      child: Column(
         children: [
-          _MeasurementTile(
-            icon: Icons.thermostat_rounded,
-            color: Color(0xFFE87545),
-            title: 'Temperature',
-            value: '25.4 °C',
-            time: 'Today, 10:30 AM',
-          ),
-          Divider(height: 1),
-          _MeasurementTile(
-            icon: Icons.water_drop_outlined,
-            color: Color(0xFF3686C8),
-            title: 'Air humidity',
-            value: '64 %',
-            time: 'Today, 10:28 AM',
-          ),
-          Divider(height: 1),
-          _MeasurementTile(
-            icon: Icons.grass_rounded,
-            color: Color(0xFF659B48),
-            title: 'Soil moisture',
-            value: '72 %',
-            time: 'Today, 10:25 AM',
-          ),
-        ],
-      ),
-    );
-  }
-
-  Widget _buildBottomNavigation(BuildContext context) {
-    return BottomNavigationBar(
-      currentIndex: 0,
-      onTap: (index) {
-        if (index == 1) {
-          Navigator.pushReplacement(
-            context,
-            MaterialPageRoute(builder: (_) => const DevicesScreen()),
-          );
-        } else if (index == 2 || index == 3) {
-          ScaffoldMessenger.of(context).showSnackBar(
-            const SnackBar(content: Text('This screen is coming soon.')),
-          );
-        }
-      },
-      type: BottomNavigationBarType.fixed,
-      selectedItemColor: green,
-      unselectedItemColor: Colors.black45,
-      backgroundColor: Colors.white,
-      selectedFontSize: 11,
-      unselectedFontSize: 11,
-      items: const [
-        BottomNavigationBarItem(icon: Icon(Icons.home_rounded), label: 'Home'),
-        BottomNavigationBarItem(icon: Icon(Icons.devices_other_rounded), label: 'Devices'),
-        BottomNavigationBarItem(icon: Icon(Icons.show_chart_rounded), label: 'History'),
-        BottomNavigationBarItem(icon: Icon(Icons.settings_outlined), label: 'Settings'),
-      ],
-    );
-  }
-}
-
-class _StatusPill extends StatelessWidget {
-  const _StatusPill();
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-      decoration: BoxDecoration(
-        color: Colors.white.withValues(alpha: 0.18),
-        borderRadius: BorderRadius.circular(30),
-      ),
-      child: const Row(
-        children: [
-          Icon(Icons.circle, color: Color(0xFF9BE7A1), size: 8),
-          SizedBox(width: 6),
-          Text('ONLINE', style: TextStyle(color: Colors.white, fontSize: 10, fontWeight: FontWeight.bold)),
+          for (var i = 0; i < recent.length; i++) ...[
+            if (i > 0) const Divider(height: 1),
+            Builder(
+              builder: (context) {
+                final measurement = recent[i];
+                final sensor = readingBySensor[measurement.sensorId]!;
+                final style = sensorStyle(sensor.type);
+                final unit = sensor.unit.isEmpty
+                    ? sensorUnitFallback(sensor.type)
+                    : sensor.unit;
+                return _MeasurementTile(
+                  icon: style.icon,
+                  color: style.color,
+                  title: prettySensorType(sensor.type),
+                  value: '${formatNumber(measurement.value, decimals: 1)} $unit',
+                  time: formatMeasurementTime(measurement.measuredAt),
+                );
+              },
+            ),
+          ],
         ],
       ),
     );
@@ -348,14 +565,6 @@ class _StatusPill extends StatelessWidget {
 }
 
 class _SensorCard extends StatelessWidget {
-  final String title;
-  final String value;
-  final String unit;
-  final String subtitle;
-  final IconData icon;
-  final Color color;
-  final Color background;
-
   const _SensorCard({
     required this.title,
     required this.value,
@@ -365,6 +574,14 @@ class _SensorCard extends StatelessWidget {
     required this.color,
     required this.background,
   });
+
+  final String title;
+  final String value;
+  final String unit;
+  final String subtitle;
+  final IconData icon;
+  final Color color;
+  final Color background;
 
   @override
   Widget build(BuildContext context) {
@@ -382,23 +599,52 @@ class _SensorCard extends StatelessWidget {
             Container(
               width: 38,
               height: 38,
-              decoration: BoxDecoration(color: background, borderRadius: BorderRadius.circular(12)),
+              decoration: BoxDecoration(
+                color: background,
+                borderRadius: BorderRadius.circular(12),
+              ),
               child: Icon(icon, color: color, size: 21),
             ),
             const SizedBox(height: 13),
-            Text(title, style: const TextStyle(color: Colors.black54, fontSize: 12)),
+            Text(
+              title,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: const TextStyle(color: Colors.black54, fontSize: 12),
+            ),
             const SizedBox(height: 5),
             RichText(
               text: TextSpan(
                 style: const TextStyle(color: Colors.black87),
                 children: [
-                  TextSpan(text: value, style: const TextStyle(fontSize: 23, fontWeight: FontWeight.bold)),
-                  TextSpan(text: ' $unit', style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600)),
+                  TextSpan(
+                    text: value,
+                    style: const TextStyle(
+                      fontSize: 23,
+                      fontWeight: FontWeight.bold,
+                    ),
+                  ),
+                  TextSpan(
+                    text: ' $unit',
+                    style: const TextStyle(
+                      fontSize: 12,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
                 ],
               ),
             ),
             const SizedBox(height: 5),
-            Text(subtitle, style: TextStyle(color: color, fontSize: 10, fontWeight: FontWeight.w600)),
+            Text(
+              subtitle,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(
+                color: color,
+                fontSize: 10,
+                fontWeight: FontWeight.w600,
+              ),
+            ),
           ],
         ),
       ),
@@ -407,12 +653,6 @@ class _SensorCard extends StatelessWidget {
 }
 
 class _MeasurementTile extends StatelessWidget {
-  final IconData icon;
-  final Color color;
-  final String title;
-  final String value;
-  final String time;
-
   const _MeasurementTile({
     required this.icon,
     required this.color,
@@ -420,6 +660,12 @@ class _MeasurementTile extends StatelessWidget {
     required this.value,
     required this.time,
   });
+
+  final IconData icon;
+  final Color color;
+  final String title;
+  final String value;
+  final String time;
 
   @override
   Widget build(BuildContext context) {
@@ -433,13 +679,31 @@ class _MeasurementTile extends StatelessWidget {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text(title, style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 13)),
+                Text(
+                  title,
+                  style: const TextStyle(
+                    fontWeight: FontWeight.w600,
+                    fontSize: 13,
+                  ),
+                ),
                 const SizedBox(height: 4),
-                Text(time, style: const TextStyle(color: Colors.black45, fontSize: 11)),
+                Text(
+                  time,
+                  style: const TextStyle(
+                    color: Colors.black45,
+                    fontSize: 11,
+                  ),
+                ),
               ],
             ),
           ),
-          Text(value, style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 13)),
+          Text(
+            value,
+            style: const TextStyle(
+              fontWeight: FontWeight.bold,
+              fontSize: 13,
+            ),
+          ),
         ],
       ),
     );
